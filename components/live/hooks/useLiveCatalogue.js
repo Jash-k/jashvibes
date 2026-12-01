@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { sourceBrowseGroups } from '@/lib/live/sourceBrowse';
 import { pickLandingGroup } from '@/lib/live/landing';
 
@@ -9,6 +9,14 @@ import { pickLandingGroup } from '@/lib/live/landing';
  * so tab changes make zero network calls. `reload()` re-fetches after an
  * owner write while preserving the tuned channel when it still exists.
  */
+/** True when two logical groups would play exactly the same streams. */
+function sameVariants(a, b) {
+  const av = a?.variants || [];
+  const bv = b?.variants || [];
+  if (av.length !== bv.length) return false;
+  return av.every((v, i) => v.channelId === bv[i].channelId && v.url === bv[i].url);
+}
+
 export default function useLiveCatalogue() {
   const [groups, setGroups] = useState([]);
   const [catalogs, setCatalogs] = useState([]);
@@ -18,26 +26,42 @@ export default function useLiveCatalogue() {
   const [reloadKey, setReloadKey] = useState(0);
   const [activeLogical, setActiveLogical] = useState(null);
 
+  // Last good list, so a background refresh never wipes what is on screen.
+  const groupsRef = useRef([]);
+
   const load = useCallback(async (silent = false) => {
-    if(!silent) setStatus('loading');
-    setError('');
+    if (!silent) setStatus('loading');
     try {
       const res = await fetch('/api/live/channels', { cache: 'no-store' });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Failed to load');
-      setCatalogs(Array.isArray(data.catalogs) ? data.catalogs : []);
+      if (!res.ok || data?.ok === false) throw new Error(data?.error || 'Failed to load');
       const registry = Array.isArray(data.sources) ? data.sources : [];
-      setSources(registry);
       const playable = sourceBrowseGroups(data.logical || [], registry).filter((g) => g.variants?.some((v) => !!v.url));
+
+      // FIX: a silent 60s refresh that comes back empty (e.g. health windows
+      // lapsed for a moment) used to null the tuned channel and kill playback.
+      if (silent && !playable.length && groupsRef.current.length) return;
+
+      groupsRef.current = playable;
+      setCatalogs(Array.isArray(data.catalogs) ? data.catalogs : []);
+      setSources(registry);
       setGroups(playable);
+      // FIX: keep the SAME object when the tuned channel did not change.
+      // A fresh object every 60s re-triggered the player's resolve effect,
+      // which restarted the stream once a minute.
       setActiveLogical((prev) => {
-        if (prev?.logicalId && playable.some((g) => g.logicalId === prev.logicalId)) return playable.find(g => g.logicalId === prev.logicalId);
+        const fresh = prev?.logicalId ? playable.find((g) => g.logicalId === prev.logicalId) : null;
+        if (fresh) return sameVariants(prev, fresh) ? prev : fresh;
+        if (prev && silent) return prev; // never yank playback on a background refresh
         return pickLandingGroup(playable);
       });
-      if (!playable.length) setError('No recently validated channels. Admin → TV → Preview: check candidates and confirm working audio/video to publish.');
+      // FIX: "empty" is not an error. LivePage renders a single empty state.
+      setError('');
       setStatus('ready');
     } catch (e) {
-      setError(e.message);
+      // Background refresh failures stay silent while we have a list.
+      if (silent && groupsRef.current.length) return;
+      setError(e.message || 'Could not load live channels');
       setStatus('error');
     }
   }, []);

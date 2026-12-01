@@ -62,11 +62,14 @@ export default function LivePage() {
   const favSet = useMemo(() => new Set(favs), [favs]);
 
   const counts = useMemo(() => {
-    const c = { all: groups.length };
+    const c = {};
     const scoped = activeSource === 'all' ? groups : groups.filter(g => g.sourceIds.includes(activeSource));
     c.all = scoped.length;
     for (const cat of LIVE_CATALOGS) c[cat.id] = scoped.filter((g) => groupCatalogIds(g).includes(cat.id)).length;
-    for (const g of groups) for (const sid of g.sourceIds || []) c[sid] = (c[sid] || 0) + 1;
+    // Source counts live in their own namespace so a source id can never
+    // overwrite a catalog count with the same id.
+    c.bySource = {};
+    for (const g of groups) for (const sid of g.sourceIds || []) c.bySource[sid] = (c.bySource[sid] || 0) + 1;
     return c;
   }, [groups, activeSource]);
 
@@ -182,7 +185,7 @@ export default function LivePage() {
             onClick={() => setV2Mode(!v2Mode)}
             aria-pressed={v2Mode}
             title={v2Mode ? 'Switch back to the classic live source (V1)' : 'Switch to the fast Jio V2 source'}
-            className={`grid h-8 w-11 shrink-0 place-items-center rounded-full border text-[11px] font-black tracking-wider transition ${
+            className={`grid h-8 shrink-0 place-items-center whitespace-nowrap rounded-full border px-3 text-[11px] font-black tracking-wider transition ${
               v2Mode
                 ? 'border-red-500 bg-red-600 text-white'
                 : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-red-500/60 hover:text-white'
@@ -191,8 +194,10 @@ export default function LivePage() {
             V2 Preview
           </button> : null}
           <HomeLink className="h-8 w-8 shrink-0 text-sm" />
-          <Link href="/admin?tab=tv" title="Admin"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-sm text-zinc-300 hover:border-red-500/60">⚙</Link>
+          {isAdmin ? (
+            <Link href="/admin?tab=tv" title="Admin"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-sm text-zinc-300 hover:border-red-500/60">⚙</Link>
+          ) : null}
         </div>
         {/* Mobile search + catalog chips — V1 only. In V2 the LiveV2 panel
             owns its own chips/search, so the header stays brand + mode switch. */}
@@ -277,13 +282,34 @@ export default function LivePage() {
 
           <div className="order-2 min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-width:thin] lg:order-1 lg:p-3">
             {status === 'loading' ? <p className="p-6 text-center text-[12.5px] text-zinc-400">Loading live sources…</p> : null}
-            {error ? (
-              <p className="m-3 rounded-xl border border-red-500/30 bg-red-950/25 p-3.5 text-[12.5px] text-red-200">
-                {error} <button type="button" onClick={load} className="ml-2 underline">Retry</button>
-              </p>
+            {status === 'error' ? (
+              <div className="m-3 rounded-xl border border-red-500/30 bg-red-950/25 p-3.5 text-[12.5px] text-red-200">
+                <p>Couldn’t load live channels{isAdmin && error ? `: ${error}` : '.'}</p>
+                <button type="button" onClick={() => load()} className="mt-2 rounded-full bg-white/10 px-3 py-1 font-bold text-white hover:bg-white/20">Retry</button>
+              </div>
             ) : null}
             {status === 'ready' && !filtered.length ? (
-              <p className="p-6 text-center text-[12.5px] text-zinc-400">No recently validated channels match this view. Admin → TV → Preview can validate and publish candidates.</p>
+              <div className="p-6 text-center text-[12.5px] text-zinc-400">
+                {groups.length ? (
+                  // Channels exist, the current filter/search just matches none.
+                  <>
+                    <p>No channels match this view.</p>
+                    <button type="button" onClick={() => { setQuery(''); setActiveCatalog('all'); setActiveSource('all'); }}
+                      className="mt-2 rounded-full border border-white/15 px-3 py-1 font-bold text-zinc-200 hover:border-red-500/60">Show all channels</button>
+                  </>
+                ) : (
+                  // Nothing published at all.
+                  <>
+                    <p className="font-bold text-zinc-200">Live channels are being checked.</p>
+                    <p className="mt-1">Check back in a few minutes.</p>
+                    {isAdmin ? (
+                      <p className="mt-3 text-[11px] text-zinc-500">
+                        Admin: nothing is published. Run a sync in <Link href="/admin?tab=tv" className="underline">Admin → TV</Link>; open HTTPS streams go live automatically after 2 good probes, while protected streams still need a Preview check.
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              </div>
             ) : null}
             {status === 'ready' && filtered.length ? (
                 <div className="grid grid-cols-3 gap-2 md:grid-cols-4 lg:grid-cols-4 lg:gap-2">

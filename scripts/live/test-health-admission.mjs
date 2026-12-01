@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {healthTransition,healthFingerprintInput,eligibleLiveVariant,flagshipPriority} from '../../lib/live/health.js';
+import {healthTransition,healthFingerprintInput,eligibleLiveVariant,flagshipPriority,isOpenStream} from '../../lib/live/health.js';
 import {probeLiveVariant} from '../../lib/live/probe.js';
 import {pickLandingGroup} from '../../lib/live/landing.js';
 const now=Date.now(), ch={url:'https://example.org/live.m3u8',format:'hls'};
@@ -41,3 +41,16 @@ assert.match(read('../../app/api/live/resolve/route.js'),/await requireServiceAu
 assert.match(read('../../app/api/live/admin/health/route.js'),/await requireServiceAuth\(request\)/);
 assert.match(read('../../app/api/live/hero/route.js'),/!eligibleLiveVariant\(doc\)/);
 for(const route of ['channels','resolve'])assert.match(read(`../../app/api/live/v2/${route}/route.js`),/await requireServiceAuth\(request\)/);
+
+// Open-stream auto admission (no owner browser click needed).
+assert.equal(isOpenStream(ch),true);
+assert.equal(isOpenStream({...ch,key:'k'}),false);
+assert.equal(isOpenStream({...ch,cookie:'c'}),false);
+assert.equal(isOpenStream({...ch,url:'https://example.org/a.m3u8?__hdnea__=x'}),false);
+assert.equal(isOpenStream({...ch,url:'http://example.org/a.m3u8'}),false);
+let o=healthTransition({},good,fp,now,{open:true});assert.equal(o.state,'candidate-ready');
+o=healthTransition(o,good,fp,now+1,{open:true});assert.equal(o.state,'healthy');assert.equal(o.admission,'auto-open');
+assert.equal(eligibleLiveVariant({...ch,playbackHealth:o},now+60_000),true);
+assert.equal(healthTransition(o,{ok:false,code:'HTTP_404'},fp,now+2,{open:true}).eligibleUntil,0);
+assert.equal(healthTransition({},good,fp,now,{open:false}).state,'candidate-ready');
+console.log('PASS open-stream auto admission');

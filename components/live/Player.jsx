@@ -25,7 +25,17 @@ export default function LivePlayer({ logical, variantIdx=0, onErrorNeedingFallba
   // caps prop exists on the player, so this page does not probe at all.
   const gen = useRef(0);
 
+  // FIX: the resolve effect used to depend on the `variant`/`logical` OBJECTS.
+  // Any parent re-render that rebuilt them (catalogue refresh, filters) re-ran
+  // resolve() and restarted the stream. Depend on stable ids and read the
+  // latest objects through a ref instead.
+  const latest = useRef({ variant, logical });
+  latest.current = { variant, logical };
+  const channelId = variant?.channelId || '';
+  const variantCount = logical?.variants?.length || 0;
+
   const resolve = useCallback(async ()=>{
+    const { variant, logical } = latest.current;
     if (!variant) return;
     const my = ++gen.current;
     setErr('');
@@ -55,7 +65,7 @@ export default function LivePlayer({ logical, variantIdx=0, onErrorNeedingFallba
       }
       setErr(e.message);
     }
-  },[variant, logical, variantIdx, onErrorNeedingFallback, adminPreview]);
+  },[channelId, variantCount, variantIdx, onErrorNeedingFallback, adminPreview]);
 
   useEffect(()=>{ resolve(); return () => { gen.current += 1; }; },[resolve]);
 
