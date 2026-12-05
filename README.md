@@ -30,7 +30,7 @@ All on-demand cards open **Watch**. Season/episode identity, resolution and sour
 
 - Cross-origin iframe `load` is **not video playback verification**. Iframe failure requires **Try next source** or the provider menu; there is no blind timeout-based provider switch.
 - Auto native/Shaka errors try bounded alternatives, then advance. An explicitly selected provider stays selected until you choose another.
-- Live TV remains on `/live`, wired to **one source at a time** (chosen in Admin → TV → Sources). A channel's own streams from that source are tried best-first; there is no fall-over to another source and no fuzzy channel-name switching.
+- Live TV remains on `/live` and shows **one source at a time**: the default chosen in Admin → TV → Sources, or the one picked by hand in the switcher. Every source stays synced. A channel's own streams from the shown source are tried best-first; when they all fail the error screen offers the other sources as buttons — nothing falls over by itself, and there is no fuzzy channel-name switching.
 - **Manual Live choices are authoritative.** Hiding, pinning and editing a channel survive later syncs, and a feed that fails keeps every channel it produced. Database failure is reported instead of masquerading as a fallback.
 - Music uses a fixed viewport on desktop and mobile: New / Tracks / Albums / Artists / Playlists, a desktop library/player split, a mobile library sheet, persistent transport, Bloom/Cinema/Noir lyrics, queue and settings overlays. Only library/lyrics panels scroll; no page scrolling. Browsing does not replace the queue. Music yields audio focus to Watch/Live; exhausted same-track recovery offers Retry/Skip.
 

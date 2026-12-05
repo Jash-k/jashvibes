@@ -73,8 +73,8 @@ export default function LiveChannelManager() {
       setRows(data.channels || []);
       setTotal(data.total || 0);
       setSources(data.sources || []);
-      // Until the owner picks a filter, show the source viewers get.
-      if (!sourcePicked && data.activeSource && source !== data.activeSource) setSource(data.activeSource);
+      // Until the owner picks a filter, show the source /live opens with.
+      if (!sourcePicked && data.defaultSource && source !== data.defaultSource) setSource(data.defaultSource);
     } catch (error) {
       setTone('warn');
       setMessage(error.message);
@@ -239,7 +239,7 @@ export default function LiveChannelManager() {
                     {row.altName ? <span className="ml-2 text-zinc-400">{row.altName}</span> : null}
                     {row.hero ? <span className="ml-2 rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-black">HOMEPAGE</span> : null}
                     {row.hidden ? <span className="ml-2 rounded bg-zinc-700 px-1.5 py-0.5 text-[9px] font-black">HIDDEN</span> : null}
-                    {sourceById.get(row.sourceId)?.enabled === false ? <span className="ml-2 rounded bg-zinc-700 px-1.5 py-0.5 text-[9px] font-black" title="This source is not the one /live shows">SOURCE OFF</span> : null}
+                    {sourceById.get(row.sourceId)?.enabled === false ? <span className="ml-2 rounded bg-zinc-700 px-1.5 py-0.5 text-[9px] font-black" title="This source is turned off, so /live does not offer it">SOURCE OFF</span> : null}
                   </p>
                   <p className="truncate text-[11px] text-zinc-500">
                     {sourceById.get(row.sourceId)?.label || row.sourceId} · {row.category}{row.tamil ? ' · Tamil' : ''} · {row.format}{row.keys.length ? ` · ${row.keys.length} key${row.keys.length === 1 ? '' : 's'}` : ''}

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { clearSessionCaches } from '@/lib/clientCache';
 import MobileDock from '@/components/MobileDock';
+import Icon from '@/components/Icons';
 import RailNav from '@/components/rail/RailNav';
 import BootSplash from '@/components/BootSplash';
 import LoadVeil from '@/components/LoadVeil';
@@ -225,11 +226,24 @@ export default function AuthGate({ children }) {
         {/* One keyed wrapper: every pathname change re-runs the content fade-in. While a
             switch is in flight it also carries the blur — applied at mount if the load is
             still running, so a freshly committed page never flashes sharp before it blurs. */}
-        <div key={pathname} className={`jv-route-content${veil.blurring ? ' is-loading' : ''}`} aria-busy={veil.blurring || undefined}>
+        <div key={pathname} className={`jv-route-content${!ownsOwnChrome(pathname) ? ' jv-mobile-chrome' : ''}${veil.blurring ? ' is-loading' : ''}`} aria-busy={veil.blurring || undefined}>
           {children}
         </div>
         {veil.visible ? <LoadVeil revealing={veil.revealing} label={veil.label} /> : null}
         {!ownsOwnChrome(pathname) ? <><DayNightToggle /><MobileDock /></> : null}
+        {/* Search is the bottom item of the desktop rail. A phone has no rail, so the same
+            action is a round button in the top-left corner; the route content starts below
+            it (see .jv-mobile-chrome) so it never sits on a page title. */}
+        {!ownsOwnChrome(pathname) ? (
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search"
+            className="fixed left-2 top-2 z-[90] grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-black/70 text-zinc-200 backdrop-blur transition hover:border-red-500/60 hover:text-white active:scale-95 lg:hidden"
+          >
+            <Icon name="search" className="h-5 w-5" />
+          </button>
+        ) : null}
         <CommandPalette open={paletteOpen} onClose={setPaletteOpen} />
       </>
     );

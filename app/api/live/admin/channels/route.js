@@ -94,20 +94,20 @@ export async function GET(request) {
     const [total, rows, sources] = await Promise.all([
       LiveChannel.countDocuments(filter),
       LiveChannel.find(filter).sort({ name: 1, sourceId: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
-      LiveSource.find({}).sort({ order: 1, label: 1 }).select('sourceId label order enabled').lean(),
+      LiveSource.find({}).sort({ order: 1, label: 1 }).select('sourceId label order enabled isDefault').lean(),
     ]);
-    // `activeSource` lets the panel open on what viewers actually see; the
-    // list itself is not filtered, so rows of switched-off sources stay
-    // reachable through the source filter.
+    // `defaultSource` lets the panel open on what /live opens with; the list
+    // itself is not filtered, so rows of every source stay reachable through
+    // the source filter.
     return json({
       ok: true,
       total,
       page,
       pageSize,
       channels: rows.map(toClientChannel),
-      activeSource: sources.find((doc) => doc.enabled === true)?.sourceId || '',
+      defaultSource: sources.find((doc) => doc.isDefault === true)?.sourceId || '',
       sources: [
-        ...sources.map((doc) => ({ id: doc.sourceId, label: doc.label, order: doc.order, enabled: doc.enabled === true })),
+        ...sources.map((doc) => ({ id: doc.sourceId, label: doc.label, order: doc.order, enabled: doc.enabled === true, isDefault: doc.isDefault === true })),
         { id: 'manual', label: 'Manual', order: 9999, enabled: true },
       ],
     });

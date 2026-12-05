@@ -1,10 +1,10 @@
 {
   "version": "11.0.0",
-  "release": "live-tv-single-source",
-  "baselineCommit": "d71aad675a2e715f7a3b620e5a27d4ef54b914ab",
+  "release": "live-tv-manual-sources",
+  "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
   "verifiedOn": "2026-12-05",
   "verification": {
-    "sourceModules": 294,
+    "sourceModules": 297,
     "productionBuild": "passed",
     "standaloneStartupAndHealth": "passed",
     "fixtureBrowserViewports": [
@@ -18,7 +18,7 @@
     "realDRMPlaybackTested": false,
     "dockerRuntimeTested": false
   },
-  "notes": "Live TV rebuilt on database sources and wired to one active feed; see docs/LIVE-TV.md. Source deployment; environment configuration required.",
+  "notes": "Live TV: every source synced, one default (JioTV+ STB), manual switching only; lodalahsun added as a second Jio source; JioTV+ Mobile/Web removed; player starting and error screens; phone search button. See docs/LIVE-TV.md. Source deployment; environment configuration required.",
   "files": {
     ".dockerignore": {
       "bytes": 109,
@@ -145,28 +145,32 @@
       "sha256": "7dc6b65fa63b0f5b3864e0065fc708c6bb6f7ad6455ba5e05e7d79607aa8cdcc"
     },
     "app/api/live/admin/channels/route.js": {
-      "bytes": 14153,
-      "sha256": "6cf3213e463886273983699a86a217855022a9bc82fd496a3c17e37995547591"
+      "bytes": 14190,
+      "sha256": "1e57ec40bcdc62181ea8a991137920c33e41627c96b33c512560877e8d5df022"
     },
     "app/api/live/admin/session/route.js": {
       "bytes": 824,
       "sha256": "f8726fc68b2ff5cbba1993ea28ac360cce796f2fef9f0beaa93d64032a0a1f48"
     },
     "app/api/live/admin/sources/route.js": {
-      "bytes": 10486,
-      "sha256": "de81ad8459faff92246051625986f0ffd6ff75eedaf2b35e34744d8dd2561604"
+      "bytes": 11280,
+      "sha256": "f607d233c6e52f785b49f0f9dc5fd68a63a4c0a7066f8a66a34793975984e8bb"
     },
     "app/api/live/admin/sync/route.js": {
-      "bytes": 1356,
-      "sha256": "99a01c10c48414361045dd0b47cc5b021c8a565bb8d11ab64fc23819b425bb48"
+      "bytes": 1362,
+      "sha256": "cb560a0c4d4dfb91fca4e62dc4577b8ab3188af7b86d5bc50a16c51f40154496"
+    },
+    "app/api/live/alternatives/route.js": {
+      "bytes": 2234,
+      "sha256": "3582b90171b058a03bc9075bb3c0746a66cdbda150aff49d8b2ab0e3692aa983"
     },
     "app/api/live/channels/route.js": {
-      "bytes": 6834,
-      "sha256": "1f2f3ea3fdd31d6cdb43c2d6ba4612f7d2726ec84412c97a27a196a4f10e8c0b"
+      "bytes": 7320,
+      "sha256": "e4d8c713240b474b21148ca083871bfcc7463fd330000135e410160f5db99265"
     },
     "app/api/live/hero/route.js": {
-      "bytes": 1521,
-      "sha256": "47a4e13b38db3b044adc300fe2d6cb088468a0f28810f0488e06bc9e656bb5b7"
+      "bytes": 1534,
+      "sha256": "5cff5bbd5a30d189963efc0551af1a411035ef7845cfee2bfe331871444c7e42"
     },
     "app/api/live/resolve/route.js": {
       "bytes": 1145,
@@ -373,8 +377,8 @@
       "sha256": "fac83046ecd4144267e5804122aa218b5a09aecad5b0c77dea9eb0cd45de6190"
     },
     "app/globals.css": {
-      "bytes": 130376,
-      "sha256": "f28e80abaa207573bd1c8160c0ac79695db31e0c2473d992769fe8213a8e57d6"
+      "bytes": 131116,
+      "sha256": "bf185da2fc4995c65eec9762226332e3ae9bdf0aef7812de6921000678d5e442"
     },
     "app/layout.js": {
       "bytes": 2154,
@@ -445,8 +449,8 @@
       "sha256": "a7666b006db981319d44b776e7cd7f2cc6ac70268f69b8a2b5d6e8c3a748a560"
     },
     "CHANGELOG.md": {
-      "bytes": 42808,
-      "sha256": "0c2a5c32d716562ed33b98e9116cf68c5840e010ee59d22e7a3e5be0d60649f3"
+      "bytes": 45483,
+      "sha256": "ff6ed4fcdba43ec392d73dcb54c3e17d6f25f2e2b00288ff850ac26bbbf46584"
     },
     "components/admin/admin.css": {
       "bytes": 23182,
@@ -477,12 +481,12 @@
       "sha256": "87348f8ad21543b01ae80902ebdd150f0b81c1d40293ab8a4e0aa1331804b243"
     },
     "components/admin/LiveChannelManager.js": {
-      "bytes": 18689,
-      "sha256": "2429d2ec8561b3a69f3d03d1579ae36a0478fb1f00dbb157bb53212d68dbc3d7"
+      "bytes": 18712,
+      "sha256": "dfb3611290452e69833ec677ceaac58b2e00a9dd8c24f13e6f1c5c978915bafd"
     },
     "components/admin/LiveSourceManager.js": {
-      "bytes": 13864,
-      "sha256": "0d8e56f502796fe77757ef4f5eeca7c9d26ac294fc3e7cdd5be3f191da9e1d41"
+      "bytes": 14487,
+      "sha256": "692b6f053384168683b332dae2d69b295607ce6a7bc511bb2440a630a642ca16"
     },
     "components/admin/LyricsTab.js": {
       "bytes": 9628,
@@ -509,8 +513,8 @@
       "sha256": "96168cc92b7932a349f433f55f1525bca01f63e5628801dcdd3abcd302c355c5"
     },
     "components/admin/TvTab.js": {
-      "bytes": 1086,
-      "sha256": "c0959d1013745ca9c90c779d890ac01aff0a9b3b7f9479a55a0481e3e806b7cc"
+      "bytes": 1102,
+      "sha256": "8fee05639014a8f830c96553c1df284c1a47443fac9984adbd3742349a939838"
     },
     "components/admin/VaultAutomation.jsx": {
       "bytes": 6145,
@@ -521,8 +525,8 @@
       "sha256": "8310761836e0854bf898c13788b538e5c34364f982ca18fdead6da9d03bb2e57"
     },
     "components/AuthGate.js": {
-      "bytes": 13364,
-      "sha256": "8726b9e09985bb49f7acb3931f87419fa038089994c05137e41d548fac091ec8"
+      "bytes": 14224,
+      "sha256": "5c1945dc00ee81ce23793939ca55fd3d9b1de7e51d8f4e6c5a4806a4dfd1a14b"
     },
     "components/BootSplash.js": {
       "bytes": 2631,
@@ -565,8 +569,8 @@
       "sha256": "e049dae38798de29ea2c443901b2aa0ffd41cb6bd9a6bdf88960342c8c04eb62"
     },
     "components/live/bits/channelBits.jsx": {
-      "bytes": 5291,
-      "sha256": "6e6c2b5aad18aa6b93702663e7b3a0a1128f8c359558aeb90444cc0f4dec0674"
+      "bytes": 6455,
+      "sha256": "59b43c0b5d4373c7effdea0f6d4433e16f87c4b5a28c5a8857d0282bbb808a39"
     },
     "components/live/hooks/useAdminSession.js": {
       "bytes": 623,
@@ -581,16 +585,16 @@
       "sha256": "7a876a28ebeee4019f0b351ae6574e0c2e201a06fad3f4e4a9db029ce91eb0cc"
     },
     "components/live/hooks/useLiveCatalogue.js": {
-      "bytes": 3537,
-      "sha256": "b1cf7b1003733b6d1ce79c3f1f4da05b97828a04b934548f23dbd4c6671441a8"
+      "bytes": 5215,
+      "sha256": "5e0ce232d01148b84d02baad003eef184d90e441200a1bdcac9c6d39ea58cc83"
     },
     "components/live/LivePage.jsx": {
-      "bytes": 15416,
-      "sha256": "df0ad2b16df148631dccab07f320441db9109de757d0bf7397a7cb9de3c8a8f8"
+      "bytes": 18508,
+      "sha256": "7972d6c909f117b0e6629a88d25201f4c9465ac1f5d0b96e91c0ab56ea29d72e"
     },
     "components/live/Player.jsx": {
-      "bytes": 6789,
-      "sha256": "09d9fe5e84ed09acadcbd3155f7751d2e2f520ba1563c783413d2041e57a914e"
+      "bytes": 11306,
+      "sha256": "b03f1d8cf5521bf60a6c172e1999739a4102c578835ae9058c1dd3bfd518cffc"
     },
     "components/LoadVeil.jsx": {
       "bytes": 1529,
@@ -645,8 +649,8 @@
       "sha256": "e807ac8d4707ae46e4068f5542ebcf25fd6068a94676db3871fa8dee82d6716e"
     },
     "components/player/JashPlayer.js": {
-      "bytes": 67274,
-      "sha256": "ca2212e87503b1c53440745300b9acb625a17d3835908bd953de7f009772815a"
+      "bytes": 67477,
+      "sha256": "01a3fc421b9e0773f4d756d60e61a44a0df83887040b9eba13f376c70a165473"
     },
     "components/player/JashPlayerLazy.js": {
       "bytes": 1580,
@@ -661,8 +665,8 @@
       "sha256": "18cdc61a94d735eb3b31d976017d95e6bcf2b916b97055f69d13c7e723a10775"
     },
     "components/player/PlayerMenus.js": {
-      "bytes": 13582,
-      "sha256": "4e523482082866162764319a678ef44f216a0dc68571a2591d653b72613e177e"
+      "bytes": 14595,
+      "sha256": "86ed42b75bcc8cb4602eb446f2cd39f0a40091145d8b03e76ac9bbd7815b545e"
     },
     "components/player/PlayerOverlays.js": {
       "bytes": 16033,
@@ -733,8 +737,8 @@
       "sha256": "a8c1c002553e6af94b718ec01eecf9857ea1c0ea8a1f178c34c3a47fee833693"
     },
     "docs/BEHAVIOUR.md": {
-      "bytes": 4004,
-      "sha256": "71b83c4d4fddcf52a31975b506726ab8a9ba282e3619e066b03d9d093a206b6c"
+      "bytes": 4223,
+      "sha256": "28fb3ad32e16cdc86e775a01f96039ae51d6f4b71ea4a46cbd20f0b5ad7d61c9"
     },
     "docs/CONTENT-RELIABILITY.md": {
       "bytes": 6042,
@@ -773,8 +777,8 @@
       "sha256": "d5f060056ed0d62a40515d2ef4faf645f40c0c74f929d84b663441537da54862"
     },
     "docs/LIVE-TV.md": {
-      "bytes": 10194,
-      "sha256": "0d3f5b7093b7ae8ff4537b719b5f7572fca0e501bc8b6b90703f3d7bf92822eb"
+      "bytes": 13243,
+      "sha256": "2d3350029b78c1e080ecf19ca4afa9caf3d903d497e70324482a41e53f2032b5"
     },
     "docs/lyrics-lifecycle-fix.md": {
       "bytes": 4734,
@@ -932,6 +936,10 @@
       "bytes": 4030,
       "sha256": "4529feaa643bc400ca0ce9d5c53b6cea838ffd10a12bca9c6dae9de552db2490"
     },
+    "lib/live/alternatives.js": {
+      "bytes": 2179,
+      "sha256": "3a95ebf06126b6e47189c8456e67f43d5b0b6d9032d69602f04bf21fb9b7dedf"
+    },
     "lib/live/catalogue.js": {
       "bytes": 6353,
       "sha256": "650554b9d8e41bcf8ea28ffc835a929490fda949e58510d437f4e2d53c926abe"
@@ -945,28 +953,32 @@
       "sha256": "3bafb10963ec6f1d945f0152c3f9cb10646332444a70e080d62c799ac55d1eee"
     },
     "lib/live/jioToken.js": {
-      "bytes": 4471,
-      "sha256": "f2b021936462a50f2e96c58c43df2d932a5e945b289c9c43817292e639c783c6"
+      "bytes": 4520,
+      "sha256": "929c48b590e81defcba58e448735a6888389deb41a7ceec7ec44185239ed965d"
     },
     "lib/live/landing.js": {
       "bytes": 608,
       "sha256": "4e33d2773d79edc2b6460bcf5ef02315594a2458e5f2b11c553edb46ae3ce2f0"
     },
     "lib/live/parse.js": {
-      "bytes": 10642,
-      "sha256": "55aad98dae14d117fbfbb6a7ccc114180b7f637eaf75ce772ad9aa841bcf270b"
+      "bytes": 10896,
+      "sha256": "52d1ae2bb63bcd36045f550a59da47f7328362c77037e5997c9bcdfa9a05e1eb"
     },
     "lib/live/resolve.js": {
       "bytes": 5885,
       "sha256": "55ec9a39a91d50344eed91a5d91f67ee6fb9f9238cc7579d9f778888253a1b5d"
     },
     "lib/live/seedSources.js": {
-      "bytes": 3527,
-      "sha256": "00df866548b7374e7953f68bfbbe327c0a8946e3a8d8156763f253616f0f89ff"
+      "bytes": 3224,
+      "sha256": "18e4a3ffcaf30c3a46c3541e74ffe541fb8bb300eaaacd48c9e09fde6706159c"
+    },
+    "lib/live/sources.js": {
+      "bytes": 1473,
+      "sha256": "34cf37c94d9ded5eb97fdb73811c303b029b5ceb98fb3201bd6b45876a61a9f9"
     },
     "lib/live/sync.js": {
-      "bytes": 11418,
-      "sha256": "a828d85420d881bec644a745c0905aca3dfd4489b8157710d866edbf4ab510a3"
+      "bytes": 13253,
+      "sha256": "106fc862c06ef6a7b03ae150a3532e11e070b9602a3fdeca3394f7bdda56f6c3"
     },
     "lib/loadProgress.js": {
       "bytes": 9677,
@@ -1269,8 +1281,8 @@
       "sha256": "3b380794733ec428ff73dd60ba0c6d12117e8845d8a06dbbcc9d6a544e709ab1"
     },
     "models/LiveSource.js": {
-      "bytes": 2074,
-      "sha256": "52f7343577c7b6a184e9de8f026583ac74229949c341138e31ea7b3ba7b1a7b8"
+      "bytes": 2249,
+      "sha256": "703b3a4134d1687341cc517dc6b52ae8459ee6c728b51f08a7d0db604335aee5"
     },
     "models/LyricsCache.js": {
       "bytes": 1461,
@@ -1385,8 +1397,8 @@
       "sha256": "f7c90a7a7edbb1dfa86e173f6551bbe4cce36d62868b8182221083c24ef5eae1"
     },
     "README.md": {
-      "bytes": 7843,
-      "sha256": "9c29ee0b8d3854a8254a8b4a261d061b30347d945de218a06f5552d0d09f008a"
+      "bytes": 8004,
+      "sha256": "e5d62dbc204337fbe580da4c7a365bb5f2236bd8f254cef7515b4cd5366e9a7c"
     },
     "render.yaml": {
       "bytes": 1951,
@@ -1453,8 +1465,8 @@
       "sha256": "000167831553234c56b9c71c296de4329e17a2f01f0cfe7cccfccd1ca5272562"
     },
     "scripts/live/test-live-pipeline.mjs": {
-      "bytes": 33489,
-      "sha256": "9ef522384af0f011019896e22631a1e82e40b8ae58547f8b28e8b150a7610baf"
+      "bytes": 39242,
+      "sha256": "4adacb7d94a9a9c4e23b1ea9c8b8a6f6746974086a946f4067785fe3065096f4"
     },
     "scripts/make-manifest.cjs": {
       "bytes": 3886,
@@ -1529,8 +1541,8 @@
       "sha256": "97e787c90b42db3c023a02b025d2c23769fa84116d0cdfa67670dce1ea23577e"
     },
     "scripts/test-player-runtime.cjs": {
-      "bytes": 5743,
-      "sha256": "97ea2050bf695fe497440d7183453a0d6ef321b7f487cb5b36c6ad2572872927"
+      "bytes": 6285,
+      "sha256": "0b7b62fd531bdc66c7a9b68bcffb27ec84869887246cb7a61fe2ac1e7eccd469"
     },
     "scripts/test-public-stremio-off.mjs": {
       "bytes": 1843,

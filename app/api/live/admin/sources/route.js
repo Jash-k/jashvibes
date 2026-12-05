@@ -4,7 +4,7 @@ import { recordAction } from '@/lib/adminAudit';
 import dbConnect from '@/lib/db';
 import LiveChannel from '@/models/LiveChannel';
 import LiveSource from '@/models/LiveSource';
-import { ensureSingleActiveSource, seedDefaultSources } from '@/lib/live/sync';
+import { ensureDefaultSource, seedDefaultSources } from '@/lib/live/sync';
 import { sourceIdFromLabel } from '@/lib/live/seedSources';
 
 export const runtime = 'nodejs';
@@ -21,6 +21,7 @@ function toClientSource(doc = {}) {
     type: doc.type,
     url: doc.url,
     enabled: doc.enabled === true,
+    isDefault: doc.isDefault === true,
     order: Number(doc.order ?? 100),
     tamil: doc.tamil || '',
     jio: Boolean(doc.jio),
@@ -49,15 +50,14 @@ function cleanNote(value = '') {
 const listSources = () => LiveSource.find({}).sort({ order: 1, label: 1 }).lean();
 
 /**
- * Make one source the only active one. Returns how many others were switched
- * off and how many homepage pins had to be cleared because they pointed at a
- * channel of another source (hand-added channels keep their pin).
+ * Make one source the default: the one /live opens with. It is switched on if
+ * it was off, and every other source loses the flag. Nothing else changes —
+ * a viewer can still pick any source that is on.
  */
-async function activateSource(sourceId) {
-  const off = await LiveSource.updateMany({ sourceId: { $ne: sourceId }, enabled: true }, { $set: { enabled: false } });
-  await LiveSource.updateOne({ sourceId }, { $set: { enabled: true } });
-  const pins = await LiveChannel.updateMany({ hero: true, sourceId: { $nin: [sourceId, 'manual'] } }, { $set: { hero: false } });
-  return { switchedOff: off.modifiedCount || 0, heroCleared: pins.modifiedCount || 0 };
+async function makeDefault(sourceId) {
+  const cleared = await LiveSource.updateMany({ sourceId: { $ne: sourceId }, isDefault: true }, { $set: { isDefault: false } });
+  await LiveSource.updateOne({ sourceId }, { $set: { isDefault: true, enabled: true } });
+  return { defaultsCleared: cleared.modifiedCount || 0 };
 }
 
 /** GET /api/live/admin/sources — every source, in list order. */
@@ -65,7 +65,7 @@ export async function GET(request) {
   try {
     await requireServiceAuth(request);
     await dbConnect();
-    await ensureSingleActiveSource();
+    await ensureDefaultSource();
     const sources = await listSources();
     return json({ ok: true, sources: sources.map(toClientSource) });
   } catch (error) {
@@ -78,8 +78,8 @@ export async function GET(request) {
  *   { label, url, type, order, tamil, jio, note }   add (or update) one source
  *   { action: 'seed' }                              add the missing default sources
  *
- * A new source arrives switched off. `enabled: true` is not a stored field
- * here: it means "make this the source /live shows", and switches the others off.
+ * A new source arrives on, so it is synced like the rest; it is not the
+ * default until the admin says so (`isDefault: true`).
  */
 export async function POST(request) {
   try {
@@ -89,6 +89,7 @@ export async function POST(request) {
 
     if (body.action === 'seed') {
       const { added } = await seedDefaultSources();
+      await ensureDefaultSource();
       await recordAction({
         area: 'live', action: 'live.source.seed', reversible: false,
         summary: `Restored the default live sources (${added} added)`,
@@ -115,19 +116,19 @@ export async function POST(request) {
     if (body.note !== undefined) fields.note = cleanNote(body.note);
     const doc = await LiveSource.findOneAndUpdate(
       { sourceId },
-      { $set: fields, $setOnInsert: { enabled: false } },
+      { $set: fields, $setOnInsert: { enabled: true, isDefault: false } },
       { upsert: true, new: true },
     );
-    const switched = body.enabled === true ? await activateSource(sourceId) : { switchedOff: 0, heroCleared: 0 };
-    const fresh = body.enabled === true ? await LiveSource.findOne({ sourceId }).lean() : doc;
+    if (body.isDefault === true) await makeDefault(sourceId);
+    const fresh = body.isDefault === true ? await LiveSource.findOne({ sourceId }).lean() : doc;
     await recordAction({
       area: 'live', action: before ? 'live.source.edit' : 'live.source.add', targetModel: 'LiveSource',
-      summary: `${before ? 'Edited' : 'Added'} the live source “${label}”${body.enabled === true ? ' and made it the active source' : ''}`,
+      summary: `${before ? 'Edited' : 'Added'} the live source “${label}”${body.isDefault === true ? ' and made it the default' : ''}`,
       target: { kind: 'live-source', key: sourceId, label },
       before: before ? toClientSource(before) : null,
       after: toClientSource(fresh),
     });
-    return json({ ok: true, source: toClientSource(fresh), ...switched });
+    return json({ ok: true, source: toClientSource(fresh) });
   } catch (error) {
     return json({ ok: false, error: error.message }, error.status || 500);
   }
@@ -135,11 +136,12 @@ export async function POST(request) {
 
 /**
  * PATCH /api/live/admin/sources
- *   { sourceId, enabled: true }   make this the one source /live shows; every other source is switched off
- *   { sourceId, ...fields }       update label / url / type / order / tamil / jio / headers / note
+ *   { sourceId, isDefault: true }   make this the source /live opens with
+ *   { sourceId, enabled: false }    turn the source off (not the default one)
+ *   { sourceId, enabled: true }     turn a source that is off back on
+ *   { sourceId, ...fields }         update label / url / type / order / tamil / jio / headers / note
  *
- * There is no "disable": the active source stays active until another one is
- * chosen, so /live is never left without a source by a stray click.
+ * The default source cannot be turned off: make another one the default first.
  */
 export async function PATCH(request) {
   try {
@@ -152,8 +154,8 @@ export async function PATCH(request) {
     const before = await LiveSource.findOne({ sourceId }).lean();
     if (!before) return json({ ok: false, error: 'Source not found' }, 404);
 
-    if (body.enabled === false && before.enabled === true) {
-      return json({ ok: false, error: `“${before.label}” is the active source. Switch to another source first.` }, 409);
+    if (body.enabled === false && before.isDefault === true) {
+      return json({ ok: false, error: `“${before.label}” is the default source. Make another source the default first.` }, 409);
     }
 
     const patch = {};
@@ -167,20 +169,35 @@ export async function PATCH(request) {
     if (body.headers !== undefined && body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers)) patch.headers = body.headers;
     if (patch.url === '') return json({ ok: false, error: 'The feed URL must start with http:// or https://.' }, 400);
     if (patch.label === '') return json({ ok: false, error: 'The label cannot be empty.' }, 400);
+    if (body.enabled === true && before.enabled !== true) patch.enabled = true;
+    if (body.enabled === false && before.enabled === true) patch.enabled = false;
 
-    const activating = body.enabled === true && before.enabled !== true;
-    const switched = activating ? await activateSource(sourceId) : { switchedOff: 0, heroCleared: 0 };
-    const doc = Object.keys(patch).length
-      ? await LiveSource.findOneAndUpdate({ sourceId }, { $set: patch }, { new: true })
-      : await LiveSource.findOne({ sourceId }).lean();
+    const makingDefault = body.isDefault === true && before.isDefault !== true;
+    if (Object.keys(patch).length) await LiveSource.updateOne({ sourceId }, { $set: patch });
+    if (makingDefault) await makeDefault(sourceId);
+    const doc = await LiveSource.findOne({ sourceId }).lean();
     if (!doc) return json({ ok: false, error: 'Source not found' }, 404);
-    if (activating) {
-      const parts = [`Switched Live TV to “${doc.label}”`];
-      if (switched.switchedOff) parts.push(`${switched.switchedOff} other source${switched.switchedOff === 1 ? '' : 's'} switched off`);
-      if (switched.heroCleared) parts.push(`homepage pin cleared on ${switched.heroCleared} channel${switched.heroCleared === 1 ? '' : 's'} of another source`);
+
+    if (makingDefault) {
       await recordAction({
-        area: 'live', action: 'live.source.activate', targetModel: 'LiveSource',
-        summary: parts.join('; '),
+        area: 'live', action: 'live.source.default', targetModel: 'LiveSource',
+        summary: `“${doc.label}” is now the source Live TV opens with`,
+        target: { kind: 'live-source', key: sourceId, label: doc.label },
+        before: toClientSource(before),
+        after: toClientSource(doc),
+      });
+    } else if (patch.enabled === true) {
+      await recordAction({
+        area: 'live', action: 'live.source.enable', targetModel: 'LiveSource',
+        summary: `Turned the live source “${doc.label}” on`,
+        target: { kind: 'live-source', key: sourceId, label: doc.label },
+        before: toClientSource(before),
+        after: toClientSource(doc),
+      });
+    } else if (patch.enabled === false) {
+      await recordAction({
+        area: 'live', action: 'live.source.disable', targetModel: 'LiveSource',
+        summary: `Turned the live source “${doc.label}” off`,
         target: { kind: 'live-source', key: sourceId, label: doc.label },
         before: toClientSource(before),
         after: toClientSource(doc),
@@ -195,7 +212,7 @@ export async function PATCH(request) {
       });
     }
     const sources = await listSources();
-    return json({ ok: true, source: toClientSource(doc), sources: sources.map(toClientSource), ...switched });
+    return json({ ok: true, source: toClientSource(doc), sources: sources.map(toClientSource) });
   } catch (error) {
     return json({ ok: false, error: error.message }, error.status || 500);
   }
@@ -212,7 +229,16 @@ export async function DELETE(request) {
     if (!before) return json({ ok: false, error: 'Source not found' }, 404);
     await LiveSource.deleteOne({ sourceId });
     const removed = await LiveChannel.deleteMany({ sourceId });
-    // Deleting the active source leaves /live with none until another is chosen.
+    // Deleting the default hands the flag to the next source that is on, so
+    // /live is never left without one.
+    let nextDefault = '';
+    if (before.isDefault === true) {
+      const next = await LiveSource.findOne({ enabled: true }).sort({ order: 1, label: 1 }).select('sourceId').lean();
+      if (next) {
+        await LiveSource.updateOne({ sourceId: next.sourceId }, { $set: { isDefault: true } });
+        nextDefault = next.sourceId;
+      }
+    }
     await recordAction({
       area: 'live', action: 'live.source.remove', targetModel: 'LiveSource', reversible: false,
       summary: `Removed the live source “${before.label}” and ${removed.deletedCount || 0} of its channels`,
@@ -220,7 +246,7 @@ export async function DELETE(request) {
       before: toClientSource(before),
       after: null,
     });
-    return json({ ok: true, removed: true, removedChannels: removed.deletedCount || 0 });
+    return json({ ok: true, removed: true, removedChannels: removed.deletedCount || 0, nextDefault });
   } catch (error) {
     return json({ ok: false, error: error.message }, error.status || 500);
   }

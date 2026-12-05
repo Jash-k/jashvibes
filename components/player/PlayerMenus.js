@@ -142,8 +142,13 @@ export const QualityMenu = memo(function QualityMenu({
   note,
   coarse = false,
   onClose,
+  liveStreams = [],
+  onPickLiveStream,
 }) {
   const hasStreams = streams.length > 0;
+  // Live TV hands the page's own stream ladder to this panel, so the page
+  // does not have to draw a second list under the picture.
+  const hasLiveStreams = liveStreams.length > 0;
   // One panel, two questions. Before this, quality and source were separate
   // dropdowns in the deck and a third pair of <select>s on the page — the same
   // decision spread over four controls. The heading counts what is actually in
@@ -161,11 +166,32 @@ export const QualityMenu = memo(function QualityMenu({
   const isDirect = streams.some((item) => item?.health);
   const rows = tieredCandidates(streams);
   if (hasStreams) parts.push(`${streams.length} source${streams.length === 1 ? '' : 's'}`);
+  if (hasLiveStreams) parts.push(`${liveStreams.length} stream${liveStreams.length === 1 ? '' : 's'}`);
   const subtitle = parts.length ? parts.join(' · ') : 'Auto (adaptive)';
 
   return (
     <Menu title="Playback" subtitle={subtitle} note={note} coarse={coarse} onClose={onClose}>
+      {hasLiveStreams ? (
+        <>
+          <p className="px-4 pb-1 pt-3 text-[10px] font-black uppercase tracking-[0.18em] text-white/40">
+            Streams for this channel
+          </p>
+          {liveStreams.map((item) => (
+            <MenuItem
+              key={item.id}
+              role="menuitemradio"
+              active={Boolean(item.active)}
+              onClick={() => { onPickLiveStream?.(item.id); onClose?.(); }}
+              hint={item.hint || ''}
+            >
+              <span className="jvp-row-q">{item.label}</span>
+            </MenuItem>
+          ))}
+        </>
+      ) : null}
+
       {/* Quality first: it is the question viewers actually ask. */}
+      {heights.length ? (
       <div className="flex flex-wrap gap-1.5 px-4 pb-3 pt-3">
         <button
           type="button"
@@ -187,6 +213,7 @@ export const QualityMenu = memo(function QualityMenu({
           </button>
         ))}
       </div>
+      ) : null}
 
       {hasStreams ? (
         <>
@@ -216,7 +243,7 @@ export const QualityMenu = memo(function QualityMenu({
             );
           })}
         </>
-      ) : (
+      ) : hasLiveStreams ? null : (
         <p className="px-4 pb-2 text-[11px] font-semibold text-white/45">
           {heights.length
             ? 'One source for this title — the quality pills above switch the rendition it serves.'

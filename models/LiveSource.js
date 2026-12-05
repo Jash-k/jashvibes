@@ -6,21 +6,24 @@ import { bumpLiveCatalog } from '@/lib/catalogVersion';
  * time it was synced. There is no health, probe or attestation state here on
  * purpose — a source either synced or it did not (lastError).
  *
- *   enabled  the ONE source /live is wired to. Switching is a manual admin
- *            action; nothing falls over to a second feed.
- *   order    the order of the list (lower first).
- *   tamil    ''        detect Tamil channels by name/group/language
- *            'hint'    every channel in this feed is Tamil
- *            'filter'  keep only the Tamil channels of this feed
- *   jio      this feed carries JioTV CDN tokens/keys, so an expired token can
- *            be refreshed from it while it is the active source.
+ *   enabled    the source is on: it is kept in sync, its channels can be
+ *              played, and a viewer may pick it by hand.
+ *   isDefault  the ONE source /live opens with. The admin picks it; nothing
+ *              ever falls over to another feed by itself.
+ *   order      the order of the list (lower first).
+ *   tamil      ''        detect Tamil channels by name/group/language
+ *              'hint'    every channel in this feed is Tamil
+ *              'filter'  keep only the Tamil channels of this feed
+ *   jio        this feed carries JioTV CDN tokens/keys, so an expired token
+ *              can be refreshed from it.
  */
 const LiveSourceSchema = new mongoose.Schema({
   sourceId: { type: String, required: true, unique: true, index: true },
   label: { type: String, required: true },
   type: { type: String, enum: ['m3u', 'json'], default: 'm3u' },
   url: { type: String, required: true },
-  enabled: { type: Boolean, default: false, index: true },
+  enabled: { type: Boolean, default: true, index: true },
+  isDefault: { type: Boolean, default: false, index: true },
   order: { type: Number, default: 100, index: true },
   tamil: { type: String, enum: ['', 'hint', 'filter'], default: '' },
   jio: { type: Boolean, default: false },

@@ -2,10 +2,11 @@
 /**
  * LiveSourceManager — Admin → TV → Sources.
  *
- * Everything the owner can do to a feed: add, edit, sync, delete, read the
- * last sync result, and — the one control that matters — choose which single
- * source /live is wired to. There is no enable/disable and no order: one
- * source is active, and nothing ever falls over to another.
+ * Everything the owner can do to a feed: add, edit, sync, turn off, delete,
+ * read the last sync result, and choose the DEFAULT — the source /live opens
+ * with. Every source that is on is kept in sync, so a viewer who switches
+ * source by hand gets it at once. Nothing falls over to another source by
+ * itself.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -74,13 +75,18 @@ export default function LiveSourceManager() {
     await load();
   });
 
-  // The switch: this source becomes the only active one.
-  const activate = (source) => run(source.sourceId, async () => {
-    const data = await api('/api/live/admin/sources', { method: 'PATCH', body: JSON.stringify({ sourceId: source.sourceId, enabled: true }) });
-    const parts = [`Live TV now shows “${source.label}” only.`];
-    if (data.switchedOff) parts.push(`${data.switchedOff} other source${data.switchedOff === 1 ? '' : 's'} switched off.`);
-    if (data.heroCleared) parts.push(`The homepage pin on ${data.heroCleared} channel${data.heroCleared === 1 ? '' : 's'} of another source was cleared.`);
-    say(parts.join(' '));
+  // The default: the source /live opens with. The others stay on.
+  const makeDefault = (source) => run(source.sourceId, async () => {
+    await api('/api/live/admin/sources', { method: 'PATCH', body: JSON.stringify({ sourceId: source.sourceId, isDefault: true }) });
+    say(`Live TV now opens with “${source.label}”. Viewers can still switch source by hand.`);
+    await load();
+  });
+
+  const toggle = (source) => run(source.sourceId, async () => {
+    await api('/api/live/admin/sources', { method: 'PATCH', body: JSON.stringify({ sourceId: source.sourceId, enabled: !source.enabled }) });
+    say(source.enabled
+      ? `Turned “${source.label}” off. Its channels stay in the database.`
+      : `Turned “${source.label}” on.`);
     await load();
   });
 
@@ -96,12 +102,12 @@ export default function LiveSourceManager() {
   const save = (event) => {
     event.preventDefault();
     run('form', async () => {
-      const isNew = editing === 'new';
-      const body = isNew ? form : { sourceId: editing.sourceId, ...form };
-      await api('/api/live/admin/sources', { method: 'POST', body: JSON.stringify(body) });
+      const adding = editing === 'new';
+      const payload = adding ? { ...form } : { sourceId: editing.sourceId, ...form };
+      await api('/api/live/admin/sources', { method: 'POST', body: JSON.stringify(payload) });
       setEditing(null);
-      say(isNew
-        ? `Added “${form.label}”. It is switched off — press “Use this source” to make it the one /live shows.`
+      say(adding
+        ? `Added “${form.label}”. It is on — press Sync to fill it.`
         : `Saved “${form.label}”.`);
       await load();
     });
@@ -118,30 +124,30 @@ export default function LiveSourceManager() {
   const seed = () => run('seed', async () => {
     const data = await api('/api/live/admin/sources', { method: 'POST', body: JSON.stringify({ action: 'seed' }) });
     say(data.added
-      ? `Added ${data.added} default source${data.added === 1 ? '' : 's'}. Press Sync on the one you want to use.`
+      ? `Added ${data.added} default source${data.added === 1 ? '' : 's'}. Press Sync to fill them.`
       : 'Every default source is already there.');
     await load();
   });
 
-  const active = sources.find((source) => source.enabled);
+  const anyOn = sources.some((source) => source.enabled);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950 p-3">
-        <button type="button" onClick={() => sync('')} disabled={Boolean(busy) || !active} className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-black text-white disabled:opacity-50">
-          {busy === 'all' ? 'Syncing…' : '↻ Sync active source'}
+        <button type="button" onClick={() => sync('')} disabled={Boolean(busy) || !anyOn} className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-black text-white disabled:opacity-50">
+          {busy === 'all' ? 'Syncing…' : '↻ Sync all sources'}
         </button>
         <button type="button" onClick={openNew} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-4 py-1.5 text-xs font-bold">＋ Add source</button>
         <button type="button" onClick={seed} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-4 py-1.5 text-xs font-bold">Restore defaults</button>
-        <span className="ml-auto text-[11px] text-zinc-500">One source is active. /live shows only that feed — nothing falls back to another source.</span>
+        <span className="ml-auto text-[11px] text-zinc-500">Every source that is on is kept in sync. /live opens with the default; viewers switch source by hand. Nothing falls back automatically.</span>
       </div>
 
       {message ? (
         <p className={`rounded-xl border px-3 py-2 text-xs font-bold ${tone === 'ok' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>{message}</p>
       ) : null}
-      {!loading && sources.length && !active ? (
+      {!loading && sources.length && !anyOn ? (
         <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">
-          No source is active, so /live is empty. Press “Use this source” on the feed you want.
+          No source is on, so /live is empty. Press “Turn on” on the feed you want.
         </p>
       ) : null}
       {results.length ? (
@@ -188,7 +194,7 @@ export default function LiveSourceManager() {
           <div className="flex flex-wrap gap-4 text-[12px] font-bold text-zinc-300">
             <label className="flex items-center gap-2"><input type="checkbox" checked={form.jio} onChange={(event) => setForm({ ...form, jio: event.target.checked })} className="accent-red-600" /> JioTV feed (its rows carry a Jio token and ClearKey keys)</label>
           </div>
-          <p className="text-[11px] text-zinc-500">A new source is added switched off. Press “Use this source” on its row to make it the one /live shows.</p>
+          <p className="text-[11px] text-zinc-500">A new source is added switched on. Press “Make default” on its row if /live should open with it.</p>
           <div className="flex gap-2">
             <button type="submit" disabled={busy === 'form'} className="rounded-full bg-red-600 px-5 py-2 text-xs font-black text-white disabled:opacity-50">{editing === 'new' ? 'Add source' : 'Save changes'}</button>
             <button type="button" onClick={() => setEditing(null)} className="rounded-full border border-white/10 px-4 py-2 text-xs">Cancel</button>
@@ -198,13 +204,14 @@ export default function LiveSourceManager() {
 
       <div className="space-y-2">
         {sources.map((source, index) => (
-          <div key={source.sourceId} className={`rounded-2xl border p-3.5 ${source.enabled ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : 'border-white/10 bg-white/[0.04]'}`}>
+          <div key={source.sourceId} className={`rounded-2xl border p-3.5 ${source.isDefault ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : 'border-white/10 bg-white/[0.04]'}`}>
             <div className="flex flex-wrap items-start gap-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <b className="text-sm">{source.label}</b>
                   <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-400">{source.type} · #{index + 1}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${source.enabled ? 'bg-emerald-500/20 text-emerald-200' : 'bg-zinc-700 text-zinc-300'}`}>{source.enabled ? 'ACTIVE' : 'OFF'}</span>
+                  {source.isDefault ? <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black text-emerald-200">DEFAULT</span> : null}
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${source.enabled ? 'bg-white/10 text-zinc-200' : 'bg-zinc-700 text-zinc-300'}`}>{source.enabled ? 'ON' : 'OFF'}</span>
                   {source.jio ? <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-300">JioTV feed</span> : null}
                   {source.tamil ? <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-300">{source.tamil === 'hint' ? 'all Tamil' : 'Tamil only'}</span> : null}
                 </div>
@@ -216,11 +223,14 @@ export default function LiveSourceManager() {
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               <button type="button" onClick={() => sync(source.sourceId)} disabled={Boolean(busy)} className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-black disabled:opacity-40">Sync</button>
-              {source.enabled ? (
-                <span className="rounded-full border border-emerald-500/40 px-3 py-1 text-[11px] font-bold text-emerald-200">In use by /live</span>
+              {source.isDefault ? (
+                <span className="rounded-full border border-emerald-500/40 px-3 py-1 text-[11px] font-bold text-emerald-200">/live opens with this</span>
               ) : (
-                <button type="button" onClick={() => activate(source)} disabled={Boolean(busy)} className="rounded-full bg-red-600 px-3 py-1 text-[11px] font-black text-white disabled:opacity-40">Use this source</button>
+                <button type="button" onClick={() => makeDefault(source)} disabled={Boolean(busy)} className="rounded-full bg-red-600 px-3 py-1 text-[11px] font-black text-white disabled:opacity-40">Make default</button>
               )}
+              <button type="button" onClick={() => toggle(source)} disabled={Boolean(busy) || source.isDefault} title={source.isDefault ? 'The default source cannot be turned off' : ''} className="rounded-full border border-white/10 px-3 py-1 text-[11px] disabled:opacity-40">
+                {source.enabled ? 'Turn off' : 'Turn on'}
+              </button>
               <button type="button" onClick={() => openEdit(source)} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-3 py-1 text-[11px]">Edit</button>
               <button type="button" onClick={() => remove(source)} disabled={Boolean(busy)} className="rounded-full border border-red-500/40 px-3 py-1 text-[11px] text-red-200">Delete</button>
             </div>

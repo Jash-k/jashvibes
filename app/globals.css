@@ -963,6 +963,24 @@ html.day-mode .jv-glowcursor { display: none; } /* light theme keeps the reticle
 @media (min-width: 640px) {
   .jvp-live-frame { max-height: calc((100vw - 2rem) * 9 / 16); }
 }
+/* Phones: every page that has the bottom dock also has the round search button
+   (top-left) and the day/night toggle (top-right) floating over its top corners.
+   The content starts below them, so neither button ever sits on a page title. */
+@media (max-width: 1023px) {
+  .jv-mobile-chrome { padding-top: 3.5rem; }
+}
+
+/* Desktop /live gives the player the whole centre column. The picture is the
+   largest 16:9 box that fits it: a short window no longer overflows, and a tall
+   one gets quiet black space instead of a stretched or cropped channel. */
+.jvp-live-fill { container-type: size; }
+.jvp-live-fill > .jvp-live-box {
+  width: 100%;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  margin-inline: auto;
+}
+
 /* Landscape phones deliberately drop rounding (see .jv-landscape-phone):
    mirror that on the compositor clip so no corner radius reappears. */
 .jvp-live-frame:has(.jv-landscape-phone) { clip-path: inset(0); }

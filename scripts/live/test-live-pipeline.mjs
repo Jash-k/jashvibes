@@ -15,8 +15,10 @@ import path from 'node:path';
 import { parseFeed, parseM3u, parseJsonFeed, detectFormat, stripStreamToken, normalizeCookie } from '@/lib/live/parse';
 import { LIVE_CATEGORIES, classifyCategory, isTamilChannel, normalizeChannelName, featuredRank } from '@/lib/live/categories';
 import { buildCatalogue, countCategories, groupMatches, variantQualityRank } from '@/lib/live/catalogue';
-import { channelIdFor, deriveChannelFields, prepareEntries } from '@/lib/live/sync';
-import { SEED_SOURCES, DEFAULT_ACTIVE_SOURCE_ID, sourceIdFromLabel } from '@/lib/live/seedSources';
+import { channelIdFor, deriveChannelFields, prepareEntries, REMOVED_SOURCE_IDS } from '@/lib/live/sync';
+import { SEED_SOURCES, DEFAULT_SOURCE_ID, sourceIdFromLabel } from '@/lib/live/seedSources';
+import { pickSource, clientSources } from '@/lib/live/sources';
+import { buildAlternatives } from '@/lib/live/alternatives';
 import { pickLandingGroup } from '@/lib/live/landing';
 import { createLiveTvPolicy, buildClearKeys, buildLiveDrm } from '@/lib/player/policy/liveTv';
 import { appendJioCookieToUrl, isJioChannel, isJioCookieValid, isScopedJioCookie, normalizeJioCookie } from '@/lib/jioPlayback';
@@ -318,16 +320,41 @@ await check('prepareEntries: Tamil filter, and keyless Jio DASH is not stored', 
   assert.equal(prepareEntries(rows, { tamil: 'hint' }).every((entry) => entry.tamil), true);
 });
 
-await check('seed sources: unique ids, https only, exactly one active — a Jio feed', () => {
+await check('seed sources: unique ids, https only, one default — a Jio feed; no mobile / web feed', () => {
   const ids = SEED_SOURCES.map((source) => source.sourceId);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(SEED_SOURCES.every((source) => /^https:\/\//.test(source.url)));
-  const active = SEED_SOURCES.filter((source) => source.active);
-  assert.equal(active.length, 1, '/live is wired to one source');
-  assert.equal(active[0].jio, true, 'the default active source is a Jio feed');
-  assert.equal(DEFAULT_ACTIVE_SOURCE_ID, active[0].sourceId);
+  assert.deepEqual(REMOVED_SOURCE_IDS, ['jio-mobile', 'jio-web'], 'the removed feeds are named once, in one place');
+  assert.ok(!ids.some((id) => REMOVED_SOURCE_IDS.includes(id)), 'the mobile and web Jio feeds are gone');
+  assert.ok(ids.includes('jio-lodalahsun'), 'the lodalahsun host is a default source');
+  assert.ok(!('active' in SEED_SOURCES[0]), 'seeds no longer carry an active flag: every source is on');
+  const fallback = SEED_SOURCES.find((source) => source.sourceId === DEFAULT_SOURCE_ID);
+  assert.ok(fallback, 'the default is one of the seeds');
+  assert.equal(fallback.jio, true, 'the default source is a Jio feed');
   assert.ok(SEED_SOURCES.every((source) => typeof source.note === 'string' && source.note.length > 0), 'every source says what it is');
   assert.equal(sourceIdFromLabel('Tamil Local Cable'), 'tamil-local-cable');
+});
+
+await check('M3U: the lodalahsun shape (KODIPROP stream_headers carry the user-agent and the cookie)', () => {
+  const rows = parseFeed(`#EXTM3U
+#EXTINF:-1 tvg-id="167" tvg-name="Zee TV HD" tvg-logo="https://img/zee.jpg" group-title="Entertainment", Zee TV HD
+#KODIPROP:inputstream.adaptive.manifest_type=mpd
+#KODIPROP:inputstream.adaptive.license_type=clearkey
+#KODIPROP:inputstream.adaptive.license_key=${KID}:${KEY},${'b'.repeat(32)}:${'c'.repeat(32)}
+#KODIPROP:inputstream.adaptive.stream_headers=User-Agent=PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7&Cookie=${freshToken('/bpk-tv/ZeeTVHD_BTS/WDVLive/*')}
+#EXTVLCOPT:http-user-agent=PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7
+#EXTVLCOPT:http-cookie=${freshToken('/bpk-tv/ZeeTVHD_BTS/WDVLive/*')}
+#EXTHTTP:{"cookie":"${freshToken('/bpk-tv/ZeeTVHD_BTS/WDVLive/*')}"}
+https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTVHD_BTS/WDVLive/index.mpd
+`);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, 'Zee TV HD');
+  assert.equal(rows[0].format, 'dash');
+  assert.equal(rows[0].userAgent, 'PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7');
+  assert.match(rows[0].cookie, /^__hdnea__=st=/);
+  assert.deepEqual(rows[0].keys, [`${KID}:${KEY}`, `${'b'.repeat(32)}:${'c'.repeat(32)}`], 'every kid:key pair on the line is kept');
+  const kept = prepareEntries(rows, { type: 'm3u' });
+  assert.equal(kept.length, 1, 'a keyed Jio DASH row is stored');
 });
 
 /* --------------------------------------------------------------- jio bits */
@@ -546,22 +573,68 @@ await check('no source file still imports a deleted module', () => {
 
 await check('the player shell keeps its zap, PiP and framing contracts', () => {
   const shell = read('components/live/Player.jsx');
-  for (const needle of ['onPrev={hasZap ? onPrev : undefined}', 'onNext={hasZap ? onNext : undefined}', "aspect: fill ? 'fill' : undefined", 'pipOnHide', 'mediaSession: {', "artist: 'JaSH Vibes Live'", 'onPrev: hasZap', "'aspect-video w-full jvp-live-frame'", "'min-h-0 flex-1'"]) {
+  for (const needle of ['onPrev={hasZap ? onPrev : undefined}', 'onNext={hasZap ? onNext : undefined}', "aspect: fill ? 'fill' : undefined", 'pipOnHide', 'mediaSession: {', "artist: 'JaSH Vibes Live'", 'onPrev: hasZap', "'aspect-video w-full jvp-live-frame'", 'jvp-live-fill h-full min-h-0 w-full', "'jvp-live-box'"]) {
     assert.ok(shell.includes(needle), `Player.jsx must keep ${needle}`);
   }
   assert.ok(!/\baspect=/.test(shell));
+  const css = read('app/globals.css');
+  assert.ok(/\.jvp-live-fill\s*\{\s*container-type:\s*size/.test(css), 'the desktop frame measures its column');
+  assert.ok(/\.jvp-live-fill\s*>\s*\.jvp-live-box\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9/.test(css), 'and stays the largest 16:9 box in it');
   assert.ok(!/TvMode|TV Mode|useTvMode/.test(read('components/live/LivePage.jsx')));
 });
 
-await check('one source is wired to /live: no reorder, no disable, no cross-source lookup', () => {
+await check('every source is on, one is the default, and a switch is always manual', () => {
+  const on = [
+    { sourceId: 'a', enabled: true, isDefault: false, order: 10, label: 'A' },
+    { sourceId: 'b', enabled: true, isDefault: true, order: 20, label: 'B' },
+    { sourceId: 'c', enabled: false, isDefault: false, order: 30, label: 'C' },
+  ];
+  assert.equal(pickSource(on, '').sourceId, 'b', 'no choice: the default');
+  assert.equal(pickSource(on, 'a').sourceId, 'a', 'the viewer may ask for any source that is on');
+  assert.equal(pickSource(on, 'c').sourceId, 'b', 'a source that is off is never shown');
+  assert.equal(pickSource(on, 'gone').sourceId, 'b', 'an unknown source falls back to the default');
+  assert.equal(pickSource([], 'a'), null);
+  assert.equal(pickSource([{ sourceId: 'x', enabled: true, order: 1, label: 'X' }], '').sourceId, 'x', 'no default marked: the first one');
+  assert.deepEqual(clientSources(on).map((source) => source.id), ['a', 'b', 'c', 'manual']);
+
   const sourcesRoute = read('app/api/live/admin/sources/route.js');
   assert.ok(!/orderedIds/.test(sourcesRoute), 'the fail-over order control is gone');
-  assert.ok(sourcesRoute.includes('body.enabled === false && before.enabled === true'), 'the active source cannot be switched off');
-  assert.ok(read('app/api/live/channels/route.js').includes('LiveSource.find({ enabled: true })'));
-  assert.ok(read('lib/live/jioToken.js').includes('LiveSource.find({ enabled: true, jio: true })'), 'tokens come from the active feed only');
+  assert.ok(sourcesRoute.includes('body.enabled === false && before.isDefault === true'), 'the default source cannot be turned off');
+  assert.ok(sourcesRoute.includes('isDefault: true'), 'the admin picks the default by hand');
+  const channelsRoute = read('app/api/live/channels/route.js');
+  assert.ok(channelsRoute.includes('pickSource(all, requestedId)'), 'the page shows one source: the one asked for, or the default');
+  assert.ok(read('lib/live/jioToken.js').includes('LiveSource.find({ enabled: true, jio: true })'));
+  assert.ok(/export async function ensureDefaultSource\(\) \{[\s\S]*?await dropRemovedSources\(\)/.test(read('lib/live/sync.js')),
+    'a database that still has a removed feed drops it before every source is switched on');
   const panel = read('components/admin/LiveSourceManager.js');
-  assert.ok(panel.includes('Use this source'));
+  assert.ok(panel.includes('Make default') && panel.includes('Turn off'));
   assert.ok(!/orderedIds|Play earlier|Play later/.test(panel));
+  // The page never changes source by itself: only the switcher and the error
+  // screen's buttons do, and the error screen only offers them.
+  const page = read('components/live/LivePage.jsx');
+  assert.ok(page.includes('onPickAlternative') && page.includes('chooseSource'));
+  assert.ok(!/useEffect[\s\S]{0,400}chooseSource\(/.test(page.replace(/\/\/.*$/gm, '')), 'no effect switches source on its own');
+});
+
+await check('manual fallback: the same channel on the other sources, best stream each', () => {
+  const sources = [{ sourceId: 'a', label: 'A' }, { sourceId: 'b', label: 'B' }, { sourceId: 'c', label: 'C' }];
+  const target = { channelId: 'a-1', sourceId: 'a', name: 'Sun TV HD', groupKey: 'sun tv' };
+  const rows = [
+    { channelId: 'a-2', sourceId: 'a', name: 'Sun TV SD', groupKey: 'sun tv', url: 'https://x/sd.mpd', format: 'dash' },
+    { channelId: 'b-1', sourceId: 'b', name: 'Sun TV', groupKey: 'sun tv', url: 'https://x/b_sd.mpd', format: 'dash' },
+    { channelId: 'b-2', sourceId: 'b', name: 'Sun TV HD', groupKey: 'sun tv', url: 'https://x/b_hd.mpd', format: 'dash' },
+    { channelId: 'b-3', sourceId: 'b', name: 'Sun TV', groupKey: 'sun tv', url: '', format: 'dash' },
+    { channelId: 'b-4', sourceId: 'b', name: 'Sun TV', groupKey: 'sun tv', url: 'https://x/h.mpd', hidden: true },
+    { channelId: 'c-1', sourceId: 'c', name: 'Sun TV', groupKey: 'sun tv', url: 'https://x/c.m3u8', format: 'hls' },
+    { channelId: 'c-2', sourceId: 'c', name: 'Vijay TV', groupKey: 'vijay tv', url: 'https://x/v.m3u8', format: 'hls' },
+    { channelId: 'd-1', sourceId: 'd', name: 'Sun TV', groupKey: 'sun tv', url: 'https://x/d.m3u8', format: 'hls' },
+  ];
+  const alternatives = buildAlternatives(rows, target, sources);
+  assert.deepEqual(alternatives.map((item) => item.sourceId), ['b', 'c'], 'one row per other source that is on, in list order');
+  assert.equal(alternatives[0].channelId, 'b-2', 'the best stream of that source');
+  assert.equal(alternatives[0].label, 'B');
+  assert.deepEqual(buildAlternatives([], target, sources), []);
+  assert.deepEqual(buildAlternatives(rows, { channelId: 'z', sourceId: 'a', name: 'Nobody', groupKey: '' }, sources), []);
 });
 
 await check('the catalogue and resolve routes carry no admission gate', () => {

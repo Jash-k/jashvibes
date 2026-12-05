@@ -1,3 +1,37 @@
+## Live TV: every source synced, one default, manual switching (2026-12-05)
+
+Follow-up to the single-source release, on the owner's answers: *"all sources enabled and synced with
+JioTV+ STB as default; manual fallback only — switcher on /live and a button on the error panel"*,
+*"add https://lodalahsun.com/ as a second Jio source"*, *"remove jio-mobile and jio-web"*, and for the
+player *"loading and error screen, declutter"*.
+
+- **Every source is on and synced; one is the default.** `livesources.isDefault` marks the source
+  `/live` opens with (`jio-stb`, JioTV+ STB). A new source arrives switched on. An install that
+  predates the rule is switched over once, by `ensureDefaultSource()`. The default cannot be turned
+  off (409); deleting it hands the default to the next source that is on.
+- **Switching is the viewer's decision, and only by hand.** A source switcher sits beside the
+  Tamil / All India toggle and is remembered on the device. When every stream of a channel has
+  failed, the error screen shows the reason, *Try again*, and one button per other source that
+  carries the channel (`GET /api/live/alternatives`). No effect, timer or recovery step ever
+  changes source.
+- **lodalahsun is a second Jio source** (`jio-lodalahsun`, M3U, 1,147 rows on the day it was added).
+  Its `#KODIPROP` licence line lists one `kid:key` pair per DRM period; the parser used to keep only
+  the first pair, which would have left most renditions undecryptable.
+- **JioTV+ Mobile and JioTV+ Web are gone** from the seed list, and their sources and rows were
+  deleted from the local database and from Atlas. A database that still has them drops them once,
+  on the first request, before "every source is on" could switch them back on.
+- **Player.** A starting screen with the channel's logo and name covers the frame until the first
+  frame (or an error), 15 s at most. The error screen names the reason and the source. The stream
+  list moved into the settings panel ("Streams for this channel"); the page keeps one line under
+  the picture. On desktop the frame is the largest 16:9 box that fits its column.
+- **Phones have the search button** the desktop rail has: a round button in the top-left corner of
+  every page with the bottom bar. The page content starts below it, so it never sits on a title.
+- Admin → TV → Sources: *Make default*, *Turn off* / *Turn on*, *Sync all sources*. The Channels
+  screen opens on the default source.
+- Tests: pipeline suite 45 checks (seeds, source selection, alternatives, the lodalahsun M3U
+  shape, player framing); `npm run verify`; browser runs of `qa/liveui.py` (28), `qa/liveadmin.py`
+  (50) and `qa/quick.py` (41).
+
 ## `npm start` reads `.env.local` (2026-12-05)
 
 The quick start says `cp .env.example .env.local`, fill it in, then `npm start` — but the standalone

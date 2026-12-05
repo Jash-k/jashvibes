@@ -18,8 +18,8 @@ Implementation was explicitly authorized by the user selecting **Proceed with th
 ## Live TV
 
 - Keep the dedicated Live page, guide, channel navigation and favourites.
-- `/live` is wired to **one source at a time**. The owner chooses it in Admin → TV → Sources; every other source stays in the list, switched off. Nothing ever falls back to another source.
-- Within that source, a channel's own streams (HD, SD) are tried best-first. When all of them fail the page shows the error with Retry — it never substitutes another source, another channel or a fuzzy name match.
+- Every source is on and kept in sync, and the owner chooses the **default** — the one `/live` opens with — in Admin → TV → Sources. The page shows one source at a time: the default, or the one the viewer picks in the switcher beside the Tamil / All India toggle. Nothing ever switches source by itself.
+- Within the shown source, a channel's own streams (HD, SD) are tried best-first. When all of them fail the page shows the error screen with the reason, Retry, and a button per other source that carries the channel — the viewer decides; it never substitutes another source, another channel or a fuzzy name match.
 - Use direct playback where supported, with targeted proxy when required/recovering.
 - Hand-added channels are the owner's decision: no sync can change or remove them, and they never join a feed channel's stream list.
 - A channel is shown until the owner hides or deletes it. A feed that fails to load records its error and keeps every channel it produced.

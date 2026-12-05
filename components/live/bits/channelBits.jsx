@@ -127,3 +127,31 @@ export function HomeLink({ className = '' }) {
     </Link>
   );
 }
+
+/**
+ * The viewer's own choice of source. One feed is shown at a time; this only
+ * says which. Hidden when there is nothing to choose between.
+ */
+export function SourceSelect({ sources = [], value = '', defaultSource = '', onChange }) {
+  const list = (sources || []).filter((source) => source.id !== 'manual');
+  if (list.length < 2) return null;
+  return (
+    <label className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-zinc-300">
+      <span aria-hidden="true">📡</span>
+      <span className="sr-only">Source</span>
+      <select
+        value={value}
+        onChange={(event) => onChange?.(event.target.value)}
+        aria-label="Source"
+        title="Which source Live TV shows"
+        className="max-w-[10rem] truncate bg-transparent text-[11px] font-black text-white outline-none"
+      >
+        {list.map((source) => (
+          <option key={source.id} value={source.id} className="bg-zinc-900 text-white">
+            {source.label}{source.id === defaultSource ? ' · default' : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

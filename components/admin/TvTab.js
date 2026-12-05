@@ -4,8 +4,8 @@ import LiveChannelManager from './LiveChannelManager';
 import LiveSourceManager from './LiveSourceManager';
 
 /**
- * TvTab — Admin → TV. Two surfaces only: Sources (feeds, which one /live
- * uses, sync) and Channels (search, edit, hide, delete, add by hand).
+ * TvTab — Admin → TV. Two surfaces only: Sources (feeds, the default /live
+ * opens with, on/off, sync) and Channels (search, edit, hide, delete, add by hand).
  */
 export default function TvTab() {
   const [view, setView] = useState('sources');

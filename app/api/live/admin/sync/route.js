@@ -12,8 +12,8 @@ function json(data, status = 200) {
 
 /**
  * POST /api/live/admin/sync  { sourceId? }
- * Syncs one source, or the active source. A source that fails keeps all of its
- * channels; the error is returned and stored on it.
+ * Syncs one source, or every source that is on. A source that fails keeps all
+ * of its channels; the error is returned and stored on it.
  */
 export async function POST(request) {
   try {

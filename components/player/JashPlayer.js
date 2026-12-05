@@ -85,6 +85,8 @@ export function JashPlayer(props) {
     library = {},
     lineup = {},
     liveBrowser = null,
+    liveStreams = null,
+    onPickLiveStream = null,
     display = {},
     marks = null,
     on = {},
@@ -1537,6 +1539,8 @@ export function JashPlayer(props) {
           coarse={coarse}
           onClose={() => setMenu(null)}
           note={codecWarning.risky ? `Codec flags: ${codecWarning.tags.join(', ')} — this file may not decode on some phones.` : undefined}
+          liveStreams={Array.isArray(liveStreams) ? liveStreams : []}
+          onPickLiveStream={(id) => { onPickLiveStream?.(id); setMenu(null); }}
         />
       ) : null}
       {menu === 'aspect' ? (
