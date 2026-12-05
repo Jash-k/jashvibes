@@ -22,9 +22,8 @@ export async function register() {
   if (keepaliveStarted) return;
   keepaliveStarted = true;
 
-  if (process.env.NEXT_RUNTIME === 'nodejs') {
-    try { const { registerLiveAutoSyncScheduler } = await import('@/lib/liveAutoSync'); registerLiveAutoSyncScheduler(); } catch (error) { console.error('[live-auto-sync]', error.message); }
-  }
+  // Live TV syncs lazily: the first request to the catalogue after a source
+  // has gone stale refreshes it in the background (see maybeSyncStaleSources).
 
   // F1 — reconcile the collection's indexes with the schema.
   //

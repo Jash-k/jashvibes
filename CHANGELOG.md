@@ -1,3 +1,69 @@
+## `npm start` reads `.env.local` (2026-12-05)
+
+The quick start says `cp .env.example .env.local`, fill it in, then `npm start` — but the standalone
+server Next builds does not load `.env` files, so a fresh checkout stopped at "Missing MongoDB
+connection". `scripts/start.cjs` now loads `.env.local` before starting the server. A variable the
+environment already sets always wins, so a host that injects its own configuration is unaffected.
+
+## Live TV: one source, no automatic fallback (2026-12-05)
+
+Requested: *"dont want automatic fallback only wiring single source of truth jio feed"* — and, when asked
+which feed: *"keep all. if want to switch personally change in admin panel"*.
+
+Live TV treated every feed as a rung of one ladder: Jio feeds first, GitHub / iptv-org playlists after
+them, and a stream that was refused was silently replaced by the next source's. `/live` is now wired to
+**one** source.
+
+- **One active source.** `livesources.enabled` now means "the source /live shows". `jio-stb`
+  (JioTV+ STB) is the only seed switched on; the other seven arrive off, each with a one-line note.
+- **Switching is a manual admin action.** Admin → TV → Sources has one control, *Use this source*. The
+  chosen source becomes active and every other one is switched off in the same request. The active
+  source cannot be switched off, only replaced, so /live is never left without a source by a stray
+  click. The reorder control is gone: with one source, order no longer decides what plays.
+- **The ladder stays on that source.** A card is one source's view of one channel, and its streams
+  (HD, then SD) are tried best-first. When they all fail the page shows the error with Retry. A
+  hand-added channel is always its own card and never joins a feed channel's ladder.
+- **Nothing else looks at another feed.** An expired Jio token is refreshed from the active feed only;
+  a row of a switched-off source answers `SOURCE_DISABLED`; a homepage pin on another source's channel
+  is cleared when the source is switched.
+- **Switching is complete on its own.** A source that was never synced is awaited by the first
+  catalogue request (8 s at most), so /live fills without a manual sync. An install that still had
+  several sources enabled keeps the first of the old order and switches the rest off, once.
+- **Admin → TV → Channels opens on the active source.** The source filter still reaches every other
+  source's rows, marked `SOURCE OFF`.
+
+Verified on a local build: pipeline contracts 43/43, `npm run verify`, the `/live` interaction test
+27/27 and Admin → TV 36/36. Playback itself cannot be checked from this sandbox — the Jio CDN answers
+451 outside India — so the tests assert that every stream the player asks for belongs to the active
+source and that the walk ends on the error panel. Reference: [`docs/LIVE-TV.md`](docs/LIVE-TV.md).
+
+## Live TV rebuilt: sources in the database, no health gate (2026-12-05)
+
+The old Live TV stack had grown a second system beside the player: health probes, sweeps, an admission
+gate, an attestation step, a V2 preview path and a mapping catalogue that decided what was "published".
+A channel could be hidden by a probe, and a stream that had not been validated was not offered. All of
+that is removed.
+
+- **Sources live in the database.** `livesources` rows are added, edited, switched and deleted in
+  Admin → TV → Sources; `lib/live/seedSources.js` only seeds a brand-new install. A failed fetch
+  records `lastError` and changes nothing else — a channel is shown until the admin hides or deletes
+  it.
+- **No health state anywhere.** No probe, sweep, admission gate, attestation or auto-hide, in the
+  data model, the routes or the admin. `lib/live/health.js`, `probe.js`, `healthSweep.js`, the V2 feed
+  and the `/api/live-service`, `/api/live-cert`, `/api/live-pocket`, `/api/live-jio` and
+  `/api/admin/tv` routes are deleted, along with the Health tab.
+- **Two admin screens.** Sources (add, edit, sync, switch, delete) and Channels (search, edit, hide,
+  delete, pin to the homepage, add by hand). A field the admin edits is never overwritten by a later
+  sync, and only when the save really changed it.
+- **Sync is lazy.** The first request to the catalogue after the active source is older than
+  `LIVE_SYNC_MINUTES` refreshes it in the background; nothing has to be kept alive.
+- **Player unchanged in shape.** The shared player, its engine and the kind detection stay; the Live
+  policy (`lib/player/policy/liveTv.js`) gained a 451 rule — a wrong-region refusal skips the token
+  refresh and goes straight to the relay — and the forbidden-header list was narrowed to what a
+  browser really refuses to send.
+
+Contracts: `scripts/live/test-live-pipeline.mjs` (43 checks, in `npm run verify`).
+
 ## Sony channels still missing after the fix, and the health button nobody could find (2026-10-23)
 
 Two follow-ups from actually running the previous patch, plus one layout request.

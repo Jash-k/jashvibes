@@ -10,7 +10,6 @@ import ExtrasTab from '@/components/admin/ExtrasTab';
 import VaultTab from '@/components/admin/VaultTab';
 import LyricsTab from '@/components/admin/LyricsTab';
 import HistoryTab from '@/components/admin/HistoryTab';
-import HealthTab from '@/components/admin/HealthTab';
 
 const TABS = [
   { id: 'home', label: 'Home' },
@@ -22,7 +21,6 @@ const TABS = [
   { id: 'stremio', label: 'Stremio' },
   { id: 'extras', label: 'Extras' },
   { id: 'history', label: 'History' },
-  { id: 'health', label: 'Health' },
 ];
 
 function Gate({ onUnlocked }) {
@@ -194,7 +192,6 @@ export default function AdminApp() {
         {/* `?tab=history&key=<row key>` opens the log already filtered to one row — that is the
             link every Home row gets, so "why is this like this?" is one click away. */}
         {tab === 'history' ? <HistoryTab initialKey={new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('key') || ''} /> : null}
-        {tab === 'health' ? <HealthTab /> : null}
       </div>
     </div>
   );

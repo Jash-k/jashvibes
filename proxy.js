@@ -27,7 +27,7 @@ import { NextResponse } from 'next/server';
 const SESSION_COOKIE = 'jash_access';
 
 const PUBLIC_PATHS = new Set(['/api/auth', '/api/health']);
-const SELF_TOKENIZED_PREFIXES = ['/api/cron/tamilmv', '/api/live/v2/harvest'];
+const SELF_TOKENIZED_PREFIXES = ['/api/cron/tamilmv'];
 
 const RATE_RULES = [
   // Brute-force protection for the password endpoint.
@@ -142,9 +142,8 @@ export async function proxy(request) {
   // Admin APIs enforce their OWN realm (ADMIN_PASS, DB-backed epoch — see
   // lib/adminAuth.js). Gating them here too would demand the theatre password
   // first and make the two realms inseparable; the spec keeps them independent.
-  // /api/live/admin is the namespaced home of the former live-service routes;
-  // the /api/live-service shims stay exempt until they are removed.
-  if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/live/admin/') || pathname.startsWith('/api/live-service/')) return NextResponse.next();
+  // /api/live/admin is the Live TV admin API; it enforces its own realm.
+  if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/live/admin/')) return NextResponse.next();
 
   if (['/api/music/playlist/tracks', '/api/title-match'].includes(pathname) && request.method !== 'GET') return NextResponse.next();
   // Public viewing is read-only; owner/service mutation guards stay intact.

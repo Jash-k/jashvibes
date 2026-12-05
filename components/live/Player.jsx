@@ -1,111 +1,115 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import JashPlayer from '@/components/player/JashPlayerLazy';
-import { canAdvanceVariant } from '@/lib/live/playback/resolveHealth';
-import { resolvedPlaybackChannel } from '@/lib/live/sourceBrowse';
 import { createLiveTvPolicy } from '@/lib/player/policy/liveTv';
 
 /**
  * LivePlayer — the /live player shell.
  *
- * Adds channel navigation over the resolve flow:
- *   onPrev/onNext  wrap-around zap within the page's current filtered list;
- *                  wired to the player's PageUp/PageDown + media-track keys and
- *                  to the visible edge buttons (mobile/TV discoverability).
- *   liveBrowser    feeds JashPlayer's in-player ChannelDrawer (G key / guide
- *                  button), which survives fullscreen and is D-pad navigable.
+ * It resolves ONE stream variant, hands it to the player, and when that stream
+ * is refused it asks the page for the next variant (`onErrorFallback`). Only
+ * when no variant is left does it show an error, with a Retry button. Nothing
+ * is hidden or removed automatically.
+ *
+ *   onPrev/onNext  wrap-around zap within the page's filtered list; wired to
+ *                  the player's PageUp/PageDown + media keys.
+ *   liveBrowser    feeds the in-player channel drawer (G key / guide button).
  */
-export default function LivePlayer({ logical, variantIdx=0, onErrorNeedingFallback, onPrev, onNext, liveBrowser=null, fill=false, onRemoveChannel=null, adminPreview=false }) {
+export default function LivePlayer({ logical, variantIdx = 0, onErrorFallback, onPrev, onNext, liveBrowser = null, fill = false }) {
   const hasZap = typeof onPrev === 'function' && typeof onNext === 'function';
-  const variant = logical?.variants?.[variantIdx] || logical?.best;
-  const displayName = logical?.displayName || logical?.name || variant?.name || 'Live Channel';
+  const variants = logical?.variants || [];
+  const variant = variants[variantIdx] || variants[0];
   const [resolved, setResolved] = useState(null);
   const [err, setErr] = useState('');
-  // JashPlayer/usePlaybackEngine probe EME/codec capabilities internally — no
-  // caps prop exists on the player, so this page does not probe at all.
   const gen = useRef(0);
+  const fatalHandled = useRef(false);
 
-  // FIX: the resolve effect used to depend on the `variant`/`logical` OBJECTS.
-  // Any parent re-render that rebuilt them (catalogue refresh, filters) re-ran
-  // resolve() and restarted the stream. Depend on stable ids and read the
-  // latest objects through a ref instead.
-  const latest = useRef({ variant, logical });
-  latest.current = { variant, logical };
+  // Depend on stable ids, not on the objects: any parent re-render that
+  // rebuilt them (catalogue refresh, filters) must not restart the stream.
+  const latest = useRef({ variant, logical, variantIdx });
+  latest.current = { variant, logical, variantIdx };
   const channelId = variant?.channelId || '';
-  const variantCount = logical?.variants?.length || 0;
+  const variantCount = variants.length;
 
-  const resolve = useCallback(async ()=>{
-    const { variant, logical } = latest.current;
+  const resolve = useCallback(async () => {
+    const { variant, logical, variantIdx } = latest.current;
     if (!variant) return;
     const my = ++gen.current;
+    fatalHandled.current = false;
     setErr('');
     setResolved(null);
-    try{
-      const res = await fetch(`/api/live/resolve?channelId=${encodeURIComponent(variant.channelId)}${adminPreview ? "&preview=1" : ""}`, { cache:'no-store' });
-      const data = await res.json();
-      if (!res.ok || data?.ok !== true) throw new Error(data?.error||'Resolve failed');
-      if (my!==gen.current) return;
-      // Build channel shape for policy. data.cookie carries the fresh __hdnea__
-      // token the resolve API captured from an HJH worker 302; workerUrl keeps
-      // the original signpost so the policy can refresh an expired token
-      // without any Render-side token sweep.
-      const channel = {...resolvedPlaybackChannel(data, variant), _adminPreview:adminPreview};
-      const policy = createLiveTvPolicy(channel, { origin: typeof window!=='undefined'?window.location.origin:'', allowNativeHls:true });
-      // JashPlayer runs this policy itself: its resolve() owns Jio token
-      // injection, ClearKey/Widevine DRM, header rewriting and the
-      // direct -> proxy recovery ladder. The /api/live/resolve call above only
-      // guarantees a fresh token and a non-empty URL before the player mounts.
-      setResolved({ playUrl: data.playUrl, originUrl: data.originUrl, policy, channel, expiresAt: data.expiresAt, freshness: data.freshness, drm: data.drm });
-    }catch(e){
-      if (my!==gen.current) return;
-      // Auto ladder: if this variant has no URL, try next without showing error first
-      if (canAdvanceVariant(variantIdx, logical?.variants?.length || 0)) {
-        onErrorNeedingFallback?.(logical, variantIdx);
-        return;
-      }
-      setErr(e.message);
+    try {
+      const res = await fetch(`/api/live/resolve?channelId=${encodeURIComponent(variant.channelId)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (my !== gen.current) return;
+      if (!res.ok || data?.ok !== true) throw new Error(data?.error || 'This stream could not be prepared.');
+      const channel = {
+        ...data.channel,
+        channelId: variant.channelId,
+        cookie: data.cookie ?? data.channel?.cookie ?? '',
+        format: data.format || data.channel?.format,
+      };
+      const policy = createLiveTvPolicy(channel, { origin: typeof window !== 'undefined' ? window.location.origin : '', allowNativeHls: true });
+      setResolved({ originUrl: data.originUrl, policy, channel });
+    } catch (e) {
+      if (my !== gen.current) return;
+      if (onErrorFallback?.(logical, variantIdx)) return;
+      setErr(e.message || 'This stream could not be prepared.');
     }
-  },[channelId, variantCount, variantIdx, onErrorNeedingFallback, adminPreview]);
+  }, [channelId, variantCount, variantIdx, onErrorFallback]);
 
-  useEffect(()=>{ resolve(); return () => { gen.current += 1; }; },[resolve]);
+  useEffect(() => { resolve(); return () => { gen.current += 1; }; }, [resolve]);
 
-  if (!variant) return <div className="rounded-xl border border-white/10 bg-zinc-950 p-6 text-zinc-400">No playable stream for {logical?.displayName || 'this title'} yet. Re-sync its source in Admin → TV → Sources &amp; Sync.</div>;
-  if (err) {
-    const isNoStream = /no stream|not found|channel not found/i.test(err);
+  const onFatal = useCallback(() => {
+    if (fatalHandled.current) return;
+    fatalHandled.current = true;
+    const { logical, variantIdx } = latest.current;
+    if (onErrorFallback?.(logical, variantIdx)) return;
+    setErr(variantCount > 1 ? `All ${variantCount} streams for this channel failed.` : 'This stream failed.');
+  }, [onErrorFallback, variantCount]);
+
+  if (!variant) {
     return (
-      <div className="rounded-xl border border-red-500/30 bg-red-950/20 p-4">
-        <p className="text-sm text-red-200">{isNoStream ? 'No stream available for this title on this source.' : err}</p>
-        <p className="text-xs text-zinc-400 mt-2">{logical.variants.length>1 ? `Stream ${variantIdx+1}/${logical.variants.length} failed — try the next variant.` : 'Only one stream in this source.'}</p>
-        <div className="flex gap-2 mt-3">
-          {logical.variants.length>1 && <button onClick={()=>onErrorNeedingFallback?.(logical, variantIdx)} className="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black">Try next stream →</button>}
-          <button onClick={resolve} className="rounded-full bg-white/10 px-3 py-1 text-xs">Retry</button>
-          {onRemoveChannel ? (
-            <button onClick={() => onRemoveChannel(logical)} className="rounded-full border border-red-500/50 px-3 py-1 text-xs font-bold text-red-200 hover:bg-red-500/15">🚫 Remove channel</button>
-          ) : null}
-        </div>
-        <p className="text-xs text-zinc-500 mt-2">Playback stays within the selected source. Retry or re-sync it in Admin → TV → Sources &amp; Sync.</p>
+      <div className="rounded-xl border border-white/10 bg-zinc-950 p-6 text-zinc-400">
+        No playable stream for {logical?.name || 'this channel'} yet. Re-sync its source in Admin → TV → Sources.
       </div>
     );
   }
-  if (!resolved) return <div className="rounded-xl border border-white/10 bg-black p-6 text-zinc-400">Resolving {variant.sourceLabel}…</div>;
 
-  // Contract mirrors the /watch page and the service-preview player: a policy
-  // WITH a resolve() must arrive as `playbackPolicy` — the bare `policy` prop
-  // is only a shallow config overlay and never reaches the engine. `source.url` identifies the stream (source key, chrome, stats);
-  // the policy resolves the actual playback URL, rewriting to /api/live-proxy
-  // when the variant needs server-side headers. A per-channel key remounts the
-  // engine cleanly on every channel zap / variant-ladder switch.
+  if (err) {
+    const hasNext = variantIdx + 1 < variantCount;
+    return (
+      <div className="rounded-xl border border-red-500/30 bg-red-950/20 p-4">
+        <p className="text-sm text-red-200">{err}</p>
+        <p className="mt-2 text-xs text-zinc-400">
+          {variantCount > 1 ? `Stream ${variantIdx + 1} of ${variantCount} (${variant.sourceLabel || 'source'}) did not play.` : `Source: ${variant.sourceLabel || 'unknown'}.`}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {hasNext ? (
+            <button type="button" onClick={() => onErrorFallback?.(logical, variantIdx)} className="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black">
+              Try next stream →
+            </button>
+          ) : null}
+          <button type="button" onClick={resolve} className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white hover:bg-white/20">Retry</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!resolved) {
+    return <div className="grid h-full place-items-center rounded-xl border border-white/10 bg-black p-6 text-zinc-400">Loading {variant.sourceLabel || 'stream'}…</div>;
+  }
+
+  // `source.url` identifies the stream (source key, chrome, stats); the policy
+  // resolves the actual playback URL. A per-channel key remounts the engine
+  // cleanly on every zap / variant switch.
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col gap-2' : 'space-y-2'}>
       {/*
         Mobile/tablet (fill=false): the frame itself owns the 16:9 box instead
-        of trusting the player root's aspect class alone. With a definite,
-        width-derived height the grid/flex auto row can never stretch the frame
-        tall, and overflow:hidden clips any hardware video surface that desyncs
-        from its element after a PiP/fullscreen/rotation transition (the Android
-        Chrome gray-offset-rectangle glitch). jvp-live-frame promotes the frame
-        to its own compositing layer so the clipping actually applies to the
-        video surface. Desktop keeps the fill-height chain untouched.
+        of trusting the player root's aspect class alone, and promotes itself to
+        a compositing layer (jvp-live-frame) so clipping covers a hardware
+        video surface that desyncs after PiP/fullscreen/rotation.
       */}
       <div className={`group/player relative overflow-hidden rounded-2xl border border-white/10 bg-black ${fill ? 'min-h-0 flex-1' : 'aspect-video w-full jvp-live-frame'}`}>
         <JashPlayer
@@ -114,11 +118,6 @@ export default function LivePlayer({ logical, variantIdx=0, onErrorNeedingFallba
           playbackPolicy={resolved.policy}
           live
           poster={resolved.channel.logo || ''}
-          // 'fill' makes the root h-full/w-full so it occupies the whole black
-          // frame instead of leaving a dead 16:9 strip underneath the video.
-          // mediaSession makes Android register an active media notification,
-          // which keeps audio alive when the tab is minimized and makes the
-          // auto-PiP handoff reliable (onPrev/onNext feed the system controls).
           display={{
             title: resolved.channel.name,
             poster: resolved.channel.logo || '',
@@ -131,15 +130,10 @@ export default function LivePlayer({ logical, variantIdx=0, onErrorNeedingFallba
               onNext: hasZap ? () => onNext() : undefined,
             },
           }}
-          // Minimizing/hiding Chrome pops the stream into Picture-in-Picture
-          // so the live channel keeps playing in the floating window.
           pipOnHide
           onPrev={hasZap ? onPrev : undefined}
           onNext={hasZap ? onNext : undefined}
-          on={{ onFatal: () => {
-            if (canAdvanceVariant(variantIdx, logical?.variants?.length || 0)) onErrorNeedingFallback?.(logical, variantIdx);
-            else setErr('All available streams failed. Retry or select another channel.');
-          } }}
+          on={{ onFatal }}
           liveBrowser={liveBrowser}
         />
       </div>

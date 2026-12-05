@@ -1,5 +1,9 @@
 # Making the jashvibes Live player play "all types of streams"
 
+> **Partly superseded.** The Live TV policy, catalogue and `/live` page described
+> here were replaced by the Live TV rebuild — see [`LIVE-TV.md`](LIVE-TV.md). The
+> shared player, its engine and the kind detection are unchanged.
+
 **Scope:** `/live` playback — the unified player (`components/player/JashPlayer.js`), its engine
 (`components/player/usePlaybackEngine.js`), the Live policy (`lib/player/policy/liveTv.js`) and the
 kind detection (`lib/player/kind.js`).

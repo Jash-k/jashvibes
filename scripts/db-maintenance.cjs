@@ -4,7 +4,6 @@
  *
  *   npm run db:audit                               read-only report (this is the default)
  *   npm run db:clean                               safe tier: duplicates, dead sources, counters, indexes
- *   npm run db:clean -- --all                      + the app's own unused / broken / not-seen / hidden rules
  *   npm run db:clean -- --drop media               + drop one named legacy or unknown collection
  *   npm run db:clean -- --drop-indexes             explicit: drop indexes with no recorded use
  *
@@ -34,13 +33,12 @@ JaSH ViBeS · database maintenance
   node scripts/db-maintenance.cjs [flags]
 
   (no flags)          read-only audit — counts, duplicates, orphans, unused indexes
-  --safe              remove duplicate rows, channels whose source is gone, recompute
+  --safe              remove duplicate rows, channels whose source row is gone, recompute
                       counters, create the indexes the app relies on
-  --all               everything above PLUS the app's own live-channel rules:
-                      unused, broken, not-seen, hidden (favourites always protected)
+  --all               accepted for compatibility; same as --safe. The old live-channel
+                      rules (unused, broken, not-seen, hidden) went with the Live TV rebuild
   --drop <name>       drop one named collection (legacy or unknown). Repeatable.
-  --drop-indexes      drop indexes with no recorded use
-  --days=N            staleness window for "not seen" channels (default 30)
+  --drop-indexes      drop the known low-value indexes
   --json              machine-readable audit
   --uri=<uri>         override the DB / DB_URI / MONGODB_URI environment chain
   --help              this text
@@ -59,7 +57,7 @@ for (let i = 0; i < argv.length; i += 1) {
 const shouldClean = has('--safe') || has('--all');
 const dropIndexes = has('--drop-indexes');
 const writeMode = shouldClean || drops.length > 0 || dropIndexes;
-const tier = has('--all') ? 'all' : 'safe';
+const tier = 'safe';
 const asJson = has('--json');
 
 // ── formatting ───────────────────────────────────────────────────────────────────────
@@ -123,19 +121,11 @@ const line = (label, text) => console.log(`  ${pad(label, 20)}${text}`);
 
   console.log('\nLIVE CHANNELS');
   line('total', `${report.live.channels.toLocaleString('en')}`);
-  line('published', `${report.live.buckets.published.toLocaleString('en')} (appear in at least one catalogue)`);
-  line('protected', `${report.live.buckets.protectedCount.toLocaleString('en')} favourited, manually mapped or guide-overridden — never candidates`);
-  for (const [key, label] of [
-    ['orphanSource', 'source no longer exists'],
-    ['deletedSource', 'belongs to a deleted source'],
-    ['unused', 'never published to a catalogue'],
-    ['notSeen', `not seen in ${days} days and in no catalogue`],
-    ['broken', 'marked broken and in no catalogue'],
-    ['hidden', 'hidden and in no catalogue'],
-  ]) {
-    const count = report.live.seen[key];
-    line(key, `${count.toLocaleString('en')}   ${label}${count ? '' : ' ✓'}`);
-  }
+  line('shown', `${report.live.buckets.published.toLocaleString('en')} (not hidden — a card in /live)`);
+  line('hidden', `${report.live.buckets.hidden.toLocaleString('en')} (hidden by you; kept)`);
+  line('protected', `${report.live.buckets.protectedCount.toLocaleString('en')} hand-added, pinned or edited — never candidates`);
+  line('manual', `${report.live.seen.manual.toLocaleString('en')}   added by hand, so they have no source row${report.live.seen.manual ? '' : ' ✓'}`);
+  line('orphanSource', `${report.live.seen.orphanSource.toLocaleString('en')}   source row no longer exists${report.live.seen.orphanSource ? '' : ' ✓'}`);
 
   if (report.live.counters.length) {
     console.log('\nSOURCE COUNTERS (denormalised fields that drifted)');
@@ -163,14 +153,13 @@ const line = (label, text) => console.log(`  ${pad(label, 20)}${text}`);
   console.log('\nPLAN');
   if (!report.actions.length) console.log('  nothing to do — the database is already tidy');
   for (const action of report.actions) {
-    const tierLabel = action.tier === 'safe' ? 'safe' : action.tier === 'all' ? 'all ' : 'flg ';
+    const tierLabel = action.tier === 'safe' ? 'safe' : 'flg ';
     console.log(`  [${tierLabel}] ${action.label}`);
   }
 
   if (!writeMode) {
     console.log('\nNOTHING WAS CHANGED — this was a read-only audit.');
     console.log('  npm run db:clean                  remove duplicates, dead-source channels, fix counters, add indexes');
-    console.log('  npm run db:clean -- --all         also apply the app\'s unused / broken / not-seen / hidden channel rules');
     console.log('  npm run db:clean -- --drop media  drop a named legacy or unknown collection\n');
     await mongoose.disconnect();
     return;

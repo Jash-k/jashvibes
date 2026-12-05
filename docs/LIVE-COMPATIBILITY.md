@@ -1,5 +1,8 @@
 # Custom Live compatibility patch
 
+> **Superseded.** This describes the Live TV stack that was removed in the
+> Live TV rebuild. The current system is documented in [`LIVE-TV.md`](LIVE-TV.md).
+
 ## Scope
 Apply after the earlier reliability and verified-only Vault patches. Existing
 Jio token resolution, direct/proxy request filter and buffering configuration

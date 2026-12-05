@@ -1,38 +1,38 @@
 'use client';
 /**
- * LiveSourceManager — Admin → TV → Sources & Sync.
+ * LiveSourceManager — Admin → TV → Sources.
  *
- * Full CRUD over every LiveSource field the API accepts: label, feed URL,
- * type, priority (with drag-to-reorder), enabled, trustTamil, autoPurge,
- * titleFilter, autoMapCatalog and custom request headers. Plus per-source
- * health probe, sync, clone and delete. All writes carry the admin cookie
- * same-origin and are audited server-side.
+ * Everything the owner can do to a feed: add, edit, sync, delete, read the
+ * last sync result, and — the one control that matters — choose which single
+ * source /live is wired to. There is no enable/disable and no order: one
+ * source is active, and nothing ever falls over to another.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LIVE_CATALOGS } from '@/lib/liveCatalogs';
+import { useCallback, useEffect, useState } from 'react';
 
-const EMPTY_FORM = { label: '', url: '', type: 'm3u', priority: 50, enabled: true, trustTamil: false, autoPurge: false, titleFilter: '', autoMapCatalog: '', headersText: '' };
+const EMPTY_FORM = { label: '', url: '', type: 'm3u', order: 100, tamil: '', jio: false, note: '' };
 
-function HealthDot({ health }) {
-  if (!health) return <span title="Not checked" className="inline-block h-2.5 w-2.5 rounded-full bg-zinc-600" />;
-  const ok = Boolean(health.ok);
-  return <span title={ok ? `HTTP ${health.status} in ${health.ms}ms` : (health.error || `HTTP ${health.status}`)} className={`inline-block h-2.5 w-2.5 rounded-full ${ok ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.7)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,.7)]'}`} />;
+function when(value) {
+  if (!value) return 'never';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'never' : date.toLocaleString();
 }
 
 export default function LiveSourceManager() {
   const [sources, setSources] = useState([]);
-  const [healthMap, setHealthMap] = useState({});
-  const [loading, setLoading] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(null);
-  const [editing, setEditing] = useState(null); // null | 'new' | source doc
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [message, setMessage] = useState('');
+  const [tone, setTone] = useState('warn'); // warn | ok
+  const [results, setResults] = useState([]);
+  const [editing, setEditing] = useState(null); // null | 'new' | source
   const [form, setForm] = useState(EMPTY_FORM);
-  const [syncResult, setSyncResult] = useState(null);
-  const dragId = useRef('');
 
-  const api = useCallback(async (path, opts = {}) => {
-    const res = await fetch(path, { cache: 'no-store', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const api = useCallback(async (path, options = {}) => {
+    const res = await fetch(path, {
+      cache: 'no-store',
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
@@ -44,7 +44,8 @@ export default function LiveSourceManager() {
       const data = await api('/api/live/admin/sources');
       setSources(data.sources || []);
     } catch (error) {
-      setMsg(error.message);
+      setTone('warn');
+      setMessage(error.message);
     } finally {
       setLoading(false);
     }
@@ -52,230 +53,180 @@ export default function LiveSourceManager() {
 
   useEffect(() => { load(); }, [load]);
 
-  const checkHealth = useCallback(async () => {
-    setBusy('health');
-    setMsg('Probing feeds…');
+  const run = async (key, fn) => {
+    setBusy(key);
+    setMessage('');
     try {
-      const data = await api('/api/live/admin/sources?health=1');
-      const map = {};
-      for (const s of data.sources || []) map[s.sourceId] = s.health;
-      setHealthMap(map);
-      setSources(data.sources || []);
-      const down = (data.sources || []).filter((s) => s.health && !s.health.ok);
-      setMsg(down.length ? `${down.length} feed(s) unreachable: ${down.map((s) => s.label).join(', ')}` : `All ${data.sources?.length || 0} feeds answered`);
+      await fn();
     } catch (error) {
-      setMsg(error.message);
+      setTone('warn');
+      setMessage(error.message);
     } finally {
-      setBusy(null);
+      setBusy('');
     }
-  }, [api]);
+  };
 
-  const syncAll = useCallback(async () => {
-    setSyncing(true);
-    setSyncResult(null);
-    setMsg('Syncing all sources — HJH can take ~30s…');
-    try {
-      const data = await api('/api/live/admin/sync', { method: 'POST', body: JSON.stringify({}) });
-      setSyncResult(data.results || []);
-      setMsg(`Synced ${data.results?.length || 0} source(s)`);
-      await load();
-    } catch (error) {
-      setMsg(`Sync failed: ${error.message}`);
-    } finally {
-      setSyncing(false);
-    }
-  }, [api, load]);
+  const say = (text) => { setTone('ok'); setMessage(text); };
 
-  const syncOne = useCallback(async (sourceId) => {
-    setBusy(sourceId);
-    try {
-      const data = await api('/api/live/admin/sync', { method: 'POST', body: JSON.stringify({ sourceId }) });
-      const r = data.results?.[0];
-      setMsg(r?.ok ? `Synced ${sourceId}: ${r.added ?? r.stored ?? 0} channel(s)` : `Sync failed: ${r?.error || 'unknown'}`);
-      await load();
-    } catch (error) {
-      setMsg(error.message);
-    } finally {
-      setBusy(null);
-    }
-  }, [api, load]);
+  const sync = (sourceId) => run(sourceId || 'all', async () => {
+    const data = await api('/api/live/admin/sync', { method: 'POST', body: JSON.stringify(sourceId ? { sourceId } : {}) });
+    setResults(data.results || []);
+    await load();
+  });
 
+  // The switch: this source becomes the only active one.
+  const activate = (source) => run(source.sourceId, async () => {
+    const data = await api('/api/live/admin/sources', { method: 'PATCH', body: JSON.stringify({ sourceId: source.sourceId, enabled: true }) });
+    const parts = [`Live TV now shows “${source.label}” only.`];
+    if (data.switchedOff) parts.push(`${data.switchedOff} other source${data.switchedOff === 1 ? '' : 's'} switched off.`);
+    if (data.heroCleared) parts.push(`The homepage pin on ${data.heroCleared} channel${data.heroCleared === 1 ? '' : 's'} of another source was cleared.`);
+    say(parts.join(' '));
+    await load();
+  });
+
+  const openNew = () => { setEditing('new'); setForm({ ...EMPTY_FORM, order: (sources.at(-1)?.order ?? 90) + 10 }); };
   const openEdit = (source) => {
-    if (!source) { setEditing('new'); setForm(EMPTY_FORM); return; }
-    let headersText = '';
-    try { headersText = source.headers && Object.keys(source.headers).length ? JSON.stringify(source.headers, null, 2) : ''; } catch { headersText = ''; }
-    setEditing(source.sourceId);
+    setEditing(source);
     setForm({
-      label: source.label || '', url: source.url || '', type: source.type || 'm3u',
-      priority: source.priority ?? 50, enabled: source.enabled !== false,
-      trustTamil: Boolean(source.trustTamil), autoPurge: Boolean(source.autoPurge),
-      titleFilter: source.titleFilter || '', autoMapCatalog: source.autoMapCatalog || '', headersText,
+      label: source.label, url: source.url, type: source.type, order: source.order,
+      tamil: source.tamil || '', jio: Boolean(source.jio), note: source.note || '',
     });
   };
 
-  const submit = async (event) => {
+  const save = (event) => {
     event.preventDefault();
-    let headers = {};
-    if (form.headersText.trim()) {
-      try { headers = JSON.parse(form.headersText); } catch { setMsg('Headers must be valid JSON'); return; }
-    }
-    const payload = { ...form, headers };
-    delete payload.headersText;
-    setBusy('form');
-    try {
-      await api('/api/live/admin/sources', { method: 'POST', body: JSON.stringify(payload) });
-      setMsg(editing === 'new' ? `Source “${form.label}” saved` : `Source “${form.label}” updated`);
+    run('form', async () => {
+      const isNew = editing === 'new';
+      const body = isNew ? form : { sourceId: editing.sourceId, ...form };
+      await api('/api/live/admin/sources', { method: 'POST', body: JSON.stringify(body) });
       setEditing(null);
+      say(isNew
+        ? `Added “${form.label}”. It is switched off — press “Use this source” to make it the one /live shows.`
+        : `Saved “${form.label}”.`);
       await load();
-    } catch (error) {
-      setMsg(error.message);
-    } finally {
-      setBusy(null);
-    }
+    });
   };
 
-  const patchSource = useCallback(async (sourceId, fields) => {
-    setBusy(sourceId);
-    try {
-      await api('/api/live/admin/sources', { method: 'PATCH', body: JSON.stringify({ sourceId, ...fields }) });
+  const remove = (source) => {
+    if (!window.confirm(`Delete “${source.label}” and its ${source.count || 0} channels? This cannot be undone.`)) return;
+    run(source.sourceId, async () => {
+      await api(`/api/live/admin/sources?sourceId=${encodeURIComponent(source.sourceId)}`, { method: 'DELETE' });
       await load();
-    } catch (error) {
-      setMsg(error.message);
-    } finally {
-      setBusy(null);
-    }
-  }, [api, load]);
-
-  const removeSource = async (source) => {
-    if (!confirm(`Delete source “${source.label}” and its unmapped channels? Mapped/manual channels are kept.`)) return;
-    setBusy(source.sourceId);
-    try {
-      await api(`/api/live/admin/sources?sourceId=${encodeURIComponent(source.sourceId)}&channels=1`, { method: 'DELETE' });
-      setMsg(`Deleted ${source.label}`);
-      await load();
-    } catch (error) {
-      setMsg(error.message);
-    } finally {
-      setBusy(null);
-    }
+    });
   };
 
-  // Drag rows to reprioritize: rewrite every priority on the 10-step grid.
-  const onDrop = async (targetSourceId) => {
-    const from = dragId.current;
-    dragId.current = '';
-    if (!from || from === targetSourceId) return;
-    const ordered = [...sources];
-    const fromIndex = ordered.findIndex((s) => s.sourceId === from);
-    const toIndex = ordered.findIndex((s) => s.sourceId === targetSourceId);
-    if (fromIndex < 0 || toIndex < 0) return;
-    const [moved] = ordered.splice(fromIndex, 1);
-    ordered.splice(toIndex, 0, moved);
-    const next = ordered.map((s, i) => ({ ...s, priority: (i + 1) * 10 }));
-    setSources(next); // optimistic
-    try {
-      await Promise.all(next.map((s) => api('/api/live/admin/sources', { method: 'PATCH', body: JSON.stringify({ sourceId: s.sourceId, priority: s.priority }) })));
-      setMsg('Source priority (and the viewer fallback ladder) updated');
-    } catch (error) {
-      setMsg(error.message);
-      await load();
-    }
-  };
+  const seed = () => run('seed', async () => {
+    const data = await api('/api/live/admin/sources', { method: 'POST', body: JSON.stringify({ action: 'seed' }) });
+    say(data.added
+      ? `Added ${data.added} default source${data.added === 1 ? '' : 's'}. Press Sync on the one you want to use.`
+      : 'Every default source is already there.');
+    await load();
+  });
+
+  const active = sources.find((source) => source.enabled);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950 p-3">
-        <button type="button" onClick={syncAll} disabled={syncing} className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-black text-white disabled:opacity-50">{syncing ? 'Syncing…' : '↻ Sync all Tamil'}</button>
-        <button type="button" onClick={checkHealth} disabled={busy === 'health'} className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-bold disabled:opacity-50">🩺 Check health</button>
-        <button type="button" onClick={() => openEdit(null)} className="rounded-full border border-white/10 px-4 py-1.5 text-xs font-bold">＋ Add source</button>
-        <span className="ml-auto text-[11px] text-zinc-500">Drag ⠿ to reorder — priority drives sync order and the viewer auto-fallback ladder</span>
+        <button type="button" onClick={() => sync('')} disabled={Boolean(busy) || !active} className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-black text-white disabled:opacity-50">
+          {busy === 'all' ? 'Syncing…' : '↻ Sync active source'}
+        </button>
+        <button type="button" onClick={openNew} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-4 py-1.5 text-xs font-bold">＋ Add source</button>
+        <button type="button" onClick={seed} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-4 py-1.5 text-xs font-bold">Restore defaults</button>
+        <span className="ml-auto text-[11px] text-zinc-500">One source is active. /live shows only that feed — nothing falls back to another source.</span>
       </div>
 
-      {msg ? <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">{msg}</p> : null}
-      {syncResult?.length ? (
+      {message ? (
+        <p className={`rounded-xl border px-3 py-2 text-xs font-bold ${tone === 'ok' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>{message}</p>
+      ) : null}
+      {!loading && sources.length && !active ? (
+        <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200">
+          No source is active, so /live is empty. Press “Use this source” on the feed you want.
+        </p>
+      ) : null}
+      {results.length ? (
         <div className="flex flex-wrap gap-2 text-xs">
-          {syncResult.map((r) => (
-            <span key={r.sourceId} className={`rounded-full px-2.5 py-1 ${r.ok ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/15 text-red-200'}`}>{r.sourceId}: {r.ok ? `${r.added ?? r.stored ?? 0}+` : r.error}</span>
+          {results.map((result) => (
+            <span key={result.sourceId || 'none'} className={`rounded-full px-2.5 py-1 ${result.ok ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/15 text-red-200'}`}>
+              {result.sourceId || 'sources'}: {result.ok ? `${result.stored} channels${result.added ? ` (+${result.added} new)` : ''}${result.removed ? ` (−${result.removed} gone)` : ''}` : result.error}
+            </span>
           ))}
         </div>
       ) : null}
       {loading ? <p className="p-4 text-xs text-zinc-400">Loading sources…</p> : null}
 
       {editing ? (
-        <form onSubmit={submit} className="space-y-3 rounded-2xl border border-red-500/30 bg-zinc-950 p-4">
+        <form onSubmit={save} className="space-y-3 rounded-2xl border border-red-500/30 bg-zinc-950 p-4">
           <h3 className="text-sm font-black">{editing === 'new' ? 'New live source' : `Edit “${form.label}”`}</h3>
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            <label className="text-[11px] font-bold text-zinc-400">Label<input required value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500" /></label>
+            <label className="text-[11px] font-bold text-zinc-400">Label
+              <input required value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500" />
+            </label>
             <label className="text-[11px] font-bold text-zinc-400">Type
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px]">
-                <option value="m3u">m3u</option><option value="json">json</option>
+              <select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500">
+                <option value="m3u">M3U playlist</option>
+                <option value="json">JSON feed</option>
               </select>
             </label>
-            <label className="text-[11px] font-bold text-zinc-400 md:col-span-2">Feed URL<input required value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…/.m3u or .json" className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500" /></label>
-            <label className="text-[11px] font-bold text-zinc-400">Priority<input type="number" value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px]" /></label>
-            <label className="text-[11px] font-bold text-zinc-400">Auto-map new channels to
-              <select value={form.autoMapCatalog} onChange={(e) => setForm({ ...form, autoMapCatalog: e.target.value })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px]">
-                <option value="">— none, map manually —</option>
-                {LIVE_CATALOGS.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+            <label className="text-[11px] font-bold text-zinc-400 md:col-span-2">Feed URL
+              <input required value={form.url} onChange={(event) => setForm({ ...form, url: event.target.value })} placeholder="https://…/playlist.m3u" className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500" />
+            </label>
+            <label className="text-[11px] font-bold text-zinc-400">Tamil handling
+              <select value={form.tamil} onChange={(event) => setForm({ ...form, tamil: event.target.value })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500">
+                <option value="">Detect by name / group / language</option>
+                <option value="hint">Every channel in this feed is Tamil</option>
+                <option value="filter">Keep only the Tamil channels</option>
               </select>
             </label>
-            <label className="text-[11px] font-bold text-zinc-400 md:col-span-2">Title filter (import only lines containing…)<input value={form.titleFilter} onChange={(e) => setForm({ ...form, titleFilter: e.target.value })} placeholder="e.g. Tamil | HD" className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px]" /></label>
-            <label className="text-[11px] font-bold text-zinc-400 md:col-span-2">Custom request headers (JSON)<textarea rows={2} value={form.headersText} onChange={(e) => setForm({ ...form, headersText: e.target.value })} placeholder='{ "Authorization": "Bearer …" }' className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 font-mono text-[12px] outline-none focus:border-red-500" /></label>
+            <label className="text-[11px] font-bold text-zinc-400">List order
+              <input type="number" value={form.order} onChange={(event) => setForm({ ...form, order: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500" />
+            </label>
+            <label className="text-[11px] font-bold text-zinc-400 md:col-span-2">Note (shown in the list)
+              <input value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="What this feed is, and anything to know before using it" className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] outline-none focus:border-red-500" />
+            </label>
           </div>
           <div className="flex flex-wrap gap-4 text-[12px] font-bold text-zinc-300">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-red-600" /> Enabled</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.trustTamil} onChange={(e) => setForm({ ...form, trustTamil: e.target.checked })} className="accent-red-600" /> Trust feed&apos;s Tamil flag</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.autoPurge} onChange={(e) => setForm({ ...form, autoPurge: e.target.checked })} className="accent-red-600" /> Auto-purge channels missing on next sync</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.jio} onChange={(event) => setForm({ ...form, jio: event.target.checked })} className="accent-red-600" /> JioTV feed (its rows carry a Jio token and ClearKey keys)</label>
           </div>
+          <p className="text-[11px] text-zinc-500">A new source is added switched off. Press “Use this source” on its row to make it the one /live shows.</p>
           <div className="flex gap-2">
-            <button type="submit" disabled={busy === 'form'} className="rounded-full bg-red-600 px-5 py-2 text-xs font-black text-white disabled:opacity-50">{editing === 'new' ? 'Create source' : 'Save changes'}</button>
+            <button type="submit" disabled={busy === 'form'} className="rounded-full bg-red-600 px-5 py-2 text-xs font-black text-white disabled:opacity-50">{editing === 'new' ? 'Add source' : 'Save changes'}</button>
             <button type="button" onClick={() => setEditing(null)} className="rounded-full border border-white/10 px-4 py-2 text-xs">Cancel</button>
           </div>
         </form>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {sources.map((source) => {
-          const health = healthMap[source.sourceId] || source.health;
-          return (
-            <div key={source.sourceId}
-              draggable
-              onDragStart={() => { dragId.current = source.sourceId; }}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => onDrop(source.sourceId)}
-              className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-              <div className="flex items-start gap-2.5">
-                <span title="Drag to reorder" className="cursor-grab select-none text-zinc-500">⠿</span>
-                <HealthDot health={health} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <b className="text-sm">{source.label}</b>
-                    <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-400">{source.type} · p{source.priority}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${source.enabled !== false ? 'bg-emerald-500/15 text-emerald-200' : 'bg-zinc-700 text-zinc-300'}`}>{source.enabled !== false ? 'ENABLED' : 'DISABLED'}</span>
-                  </div>
-                  <p className="mt-1 break-all text-[11.5px] text-zinc-400">{source.url}</p>
-                  <p className="mt-1 flex flex-wrap gap-1 text-[11px] text-zinc-500">
-                    <span className="rounded bg-white/10 px-1.5 py-0.5">{source.channelCount || 0} ch</span>
-                    <span className="rounded bg-white/10 px-1.5 py-0.5">{source.mappedCount || 0} mapped</span>
-                    {source.trustTamil ? <span className="rounded bg-white/10 px-1.5 py-0.5">trust-Tamil</span> : null}
-                    {source.autoPurge ? <span className="rounded bg-white/10 px-1.5 py-0.5">auto-purge</span> : null}
-                    {source.autoMapCatalog ? <span className="rounded bg-white/10 px-1.5 py-0.5">→ {source.autoMapCatalog}</span> : null}
-                    {source.lastSyncedAt ? <span className="rounded bg-white/10 px-1.5 py-0.5">synced {new Date(source.lastSyncedAt).toLocaleDateString()}</span> : null}
-                  </p>
-                  {source.lastError ? <p className="mt-1 text-[11px] text-red-300">{source.lastError}</p> : null}
-                  {health && !health.ok ? <p className="mt-1 text-[11px] text-red-300">{health.error || `HTTP ${health.status}`}</p> : null}
+      <div className="space-y-2">
+        {sources.map((source, index) => (
+          <div key={source.sourceId} className={`rounded-2xl border p-3.5 ${source.enabled ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : 'border-white/10 bg-white/[0.04]'}`}>
+            <div className="flex flex-wrap items-start gap-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <b className="text-sm">{source.label}</b>
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-400">{source.type} · #{index + 1}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${source.enabled ? 'bg-emerald-500/20 text-emerald-200' : 'bg-zinc-700 text-zinc-300'}`}>{source.enabled ? 'ACTIVE' : 'OFF'}</span>
+                  {source.jio ? <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-300">JioTV feed</span> : null}
+                  {source.tamil ? <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-300">{source.tamil === 'hint' ? 'all Tamil' : 'Tamil only'}</span> : null}
                 </div>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => syncOne(source.sourceId)} disabled={syncing || busy === source.sourceId} className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-black disabled:opacity-40">Sync</button>
-                <button type="button" onClick={() => patchSource(source.sourceId, { enabled: source.enabled === false })} className="rounded-full border border-white/10 px-3 py-1 text-[11px]">{source.enabled === false ? 'Enable' : 'Disable'}</button>
-                <button type="button" onClick={() => openEdit(source)} className="rounded-full border border-white/10 px-3 py-1 text-[11px]">Edit</button>
-                <button type="button" onClick={() => { openEdit(null); setForm({ ...EMPTY_FORM, label: `${source.label} copy`, url: source.url, type: source.type, priority: (source.priority ?? 50) + 10, trustTamil: Boolean(source.trustTamil), autoPurge: Boolean(source.autoPurge), titleFilter: source.titleFilter || '', autoMapCatalog: source.autoMapCatalog || '', headersText: source.headers ? JSON.stringify(source.headers, null, 2) : '' }); }} className="rounded-full border border-white/10 px-3 py-1 text-[11px]">Clone</button>
-                <button type="button" onClick={() => removeSource(source)} className="rounded-full border border-red-500/40 px-3 py-1 text-[11px] text-red-200">Delete</button>
+                <p className="mt-1 break-all text-[11.5px] text-zinc-400">{source.url}</p>
+                {source.note ? <p className="mt-1 text-[11.5px] text-zinc-300">{source.note}</p> : null}
+                <p className="mt-1 text-[11px] text-zinc-500">{source.count || 0} channels · last synced {when(source.lastSyncAt)}</p>
+                {source.lastError ? <p className="mt-1 text-[11px] font-bold text-red-300">{source.lastError}</p> : null}
               </div>
             </div>
-          );
-        })}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => sync(source.sourceId)} disabled={Boolean(busy)} className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-black disabled:opacity-40">Sync</button>
+              {source.enabled ? (
+                <span className="rounded-full border border-emerald-500/40 px-3 py-1 text-[11px] font-bold text-emerald-200">In use by /live</span>
+              ) : (
+                <button type="button" onClick={() => activate(source)} disabled={Boolean(busy)} className="rounded-full bg-red-600 px-3 py-1 text-[11px] font-black text-white disabled:opacity-40">Use this source</button>
+              )}
+              <button type="button" onClick={() => openEdit(source)} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-3 py-1 text-[11px]">Edit</button>
+              <button type="button" onClick={() => remove(source)} disabled={Boolean(busy)} className="rounded-full border border-red-500/40 px-3 py-1 text-[11px] text-red-200">Delete</button>
+            </div>
+          </div>
+        ))}
+        {!loading && !sources.length ? <p className="p-4 text-xs text-zinc-400">No sources yet. Press “Restore defaults” or add your own.</p> : null}
       </div>
     </div>
   );

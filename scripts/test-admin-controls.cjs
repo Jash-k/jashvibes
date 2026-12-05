@@ -214,8 +214,6 @@ async function importStubbed(relPath) {
     'app/api/live/admin/sources/route.js',
     'app/api/live/admin/channels/route.js',
     'app/api/live/admin/sync/route.js',
-    'app/api/admin/tv/sweep/route.js',
-    'app/api/admin/tv/auto-sync/route.js',
     // The Music tab talks to the app's own playlist endpoint; the panel marks its requests so the
     // trail records the admin's edits without logging the owner's ordinary imports.
     'app/api/music/playlists/route.js',
@@ -225,22 +223,21 @@ async function importStubbed(relPath) {
     assert(code.includes('recordAction('), `${file} mutates without recording an action`);
     assert(code.includes("from '@/lib/adminAudit'"), `${file} does not import the audit helper`);
   }
-  // Phase 5: the live admin API lives under /api/live/admin now; the old
-  // /api/live-service paths stay as thin re-export shims for one release.
-  for (const name of ['channels', 'sources', 'sync', 'rebuild', 'check', 'session']) {
-    const canonical = `app/api/live/admin/${name}/route.js`;
-    const shim = `app/api/live-service/${name}/route.js`;
-    assert(fs.existsSync(canonical), `missing canonical live admin route ${canonical}`);
-    const shimCode = fs.readFileSync(shim, 'utf8');
-    assert(shimCode.includes(`../../live/admin/${name}/route.js`), `${shim} must re-export the canonical handler`);
-    assert(!shimCode.includes('recordAction('), `${shim} must stay a thin alias with no logic of its own`);
+  // The Live TV admin API is four routes and nothing else: sources, channels,
+  // sync and the session probe. The old health / rebuild / check routes and the
+  // /api/live-service shims are gone for good.
+  for (const name of ['channels', 'sources', 'sync', 'session']) {
+    assert(fs.existsSync(`app/api/live/admin/${name}/route.js`), `missing live admin route ${name}`);
   }
-  // The edge theatre gate must leave BOTH live admin namespaces alone: the
-  // admin realm (jash_admin cookie) is independent of the theatre unlock, so
-  // an owner logged into /admin must still reach the /live session probe.
+  for (const gone of ['app/api/live-service', 'app/api/live/v2', 'app/api/live/admin/health', 'app/api/live/admin/rebuild', 'app/api/live/admin/check', 'app/api/live-cert', 'app/api/live-pocket', 'app/api/live-jio', 'app/api/admin/tv', 'app/api/admin/health']) {
+    assert(!fs.existsSync(gone), `${gone} must stay deleted`);
+  }
+  // The edge theatre gate must leave the live admin namespace alone: the admin
+  // realm (jash_admin cookie) is independent of the theatre unlock, so an owner
+  // logged into /admin must still reach the /live session probe.
   const proxyCode = fs.readFileSync('proxy.js', 'utf8');
   assert(proxyCode.includes("pathname.startsWith('/api/live/admin/')"), 'proxy must exempt the namespaced /api/live/admin API from the theatre gate');
-  assert(proxyCode.includes("pathname.startsWith('/api/live-service/')"), 'proxy must keep the /api/live-service shim paths exempt');
+  assert(!proxyCode.includes('/api/live-service/'), 'proxy must not exempt the removed /api/live-service shims');
   assert(fs.readFileSync('components/admin/MusicTab.js', 'utf8').includes("'x-jash-admin': '1'"), 'the Music tab must mark its requests as admin ones');
 
   // Front-door admin recognition: the unlock route must classify via the pure
@@ -277,7 +274,7 @@ async function importStubbed(relPath) {
   // ── 5. Honesty: the destructive paths declare themselves ───────────────────
   for (const [file, action] of [
     ['app/api/admin/catalog/sync/route.js', 'catalog.sync'],
-    ['app/api/admin/tv/sweep/route.js', 'live.sweep'],
+    ['app/api/live/admin/sync/route.js', 'live.sync'],
   ]) {
     const code = fs.readFileSync(file, 'utf8');
     const block = code.slice(code.indexOf(`action: '${action}'`), code.indexOf(`action: '${action}'`) + 400);

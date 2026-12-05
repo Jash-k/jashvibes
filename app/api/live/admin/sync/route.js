@@ -1,25 +1,34 @@
 import { NextResponse } from 'next/server';
 import { requireServiceAuth } from '@/lib/serverAuth';
 import { recordAction } from '@/lib/adminAudit';
-import { syncAllLiveSources } from '@/lib/liveService';
+import { syncSources } from '@/lib/live/sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-function json(data, status = 200) { return NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } }); }
 
+function json(data, status = 200) {
+  return NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * POST /api/live/admin/sync  { sourceId? }
+ * Syncs one source, or the active source. A source that fails keeps all of its
+ * channels; the error is returned and stored on it.
+ */
 export async function POST(request) {
   try {
     await requireServiceAuth(request);
     const body = await request.json().catch(() => ({}));
     const sourceId = String(body.sourceId || '').trim();
-    const includeAll = body.includeAll !== false;
-    const results = await syncAllLiveSources({ sourceId, includeAll });
-    const touched = Array.isArray(results) ? results.length : (results?.length || 0);
+    const results = await syncSources({ sourceId });
+    const okCount = results.filter((result) => result.ok).length;
     await recordAction({
       area: 'live', action: 'live.sync', reversible: false,
-      summary: `Synced ${touched || 'all'} live source${touched === 1 ? '' : 's'}${sourceId ? ` (${sourceId})` : ''}`,
+      summary: `Synced ${okCount}/${results.length} live source${results.length === 1 ? '' : 's'}${sourceId ? ` (${sourceId})` : ''}`,
       target: { kind: 'live-sources', key: sourceId || 'all', label: 'Live sources' },
     });
     return json({ ok: true, results });
-  } catch (error) { return json({ ok: false, error: error.message }, error.status || 500); }
+  } catch (error) {
+    return json({ ok: false, error: error.message }, error.status || 500);
+  }
 }

@@ -35,6 +35,8 @@ function walk(folder, files = []) {
     const full = path.join(folder, item.name);
     if (item.isDirectory()) { walk(full, files); continue; }
     if (SKIP_EXT.test(item.name)) continue;
+    // Secrets never belong in a manifest: the database URI lives in .env / .env*.local.
+    if (/^\.env(\..+)?$/.test(item.name) && item.name !== '.env.example') continue;
     if (item.name === 'RELEASE-MANIFEST.json') continue; // cannot hash itself
     files.push(full);
   }

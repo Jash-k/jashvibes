@@ -18,11 +18,11 @@ Implementation was explicitly authorized by the user selecting **Proceed with th
 ## Live TV
 
 - Keep the dedicated Live page, guide, channel navigation and favourites.
+- `/live` is wired to **one source at a time**. The owner chooses it in Admin → TV → Sources; every other source stays in the list, switched off. Nothing ever falls back to another source.
+- Within that source, a channel's own streams (HD, SD) are tried best-first. When all of them fail the page shows the error with Retry — it never substitutes another source, another channel or a fuzzy name match.
 - Use direct playback where supported, with targeted proxy when required/recovering.
-- Auto recovery may use explicitly grouped alternatives for the same channel, never another channel or a fuzzy name match.
-- A manual source is locked until the user chooses another.
-- Manual map, unmap, position and guide decisions are durable. An empty mapping is a real decision.
-- New synced candidates are unpublished until the owner maps them. Health status never deletes desired memberships.
+- Hand-added channels are the owner's decision: no sync can change or remove them, and they never join a feed channel's stream list.
+- A channel is shown until the owner hides or deletes it. A feed that fails to load records its error and keeps every channel it produced.
 - Saved catalogue/read failure is not permission to silently substitute raw source feeds.
 
 ## Music

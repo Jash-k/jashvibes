@@ -1,5 +1,8 @@
 # Live & Admin Service — Clean Architecture Proposal
 
+> **Superseded.** This describes the Live TV stack that was removed in the
+> Live TV rebuild. The current system is documented in [`LIVE-TV.md`](LIVE-TV.md).
+
 Status: **proposal only — no code changed, no build run.**
 Goal: one obvious place for every decision, one vocabulary, one data flow.
 

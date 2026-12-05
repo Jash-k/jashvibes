@@ -2,6 +2,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
+
+// Next's standalone server does not read .env files, yet `npm start` is the
+// documented way to run this app after `cp .env.example .env.local`. Load that
+// file here so the quick start works. A variable the environment already sets
+// always wins, so a host that injects its own configuration is unaffected.
+const envFile = path.join(root, '.env.local');
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match || process.env[match[1]] !== undefined) continue;
+    process.env[match[1]] = match[2].replace(/^(['"])([\s\S]*)\1$/, '$2');
+  }
+}
+
 process.env.PORT ||= '7860';
 process.env.HOSTNAME = '0.0.0.0';
 process.env.NODE_ENV = 'production';

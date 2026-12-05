@@ -1,138 +1,147 @@
-import { eligibleLiveVariant } from '@/lib/live/health';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
 import LiveChannel from '@/models/LiveChannel';
 import LiveSource from '@/models/LiveSource';
-import { sortLogicalGroups } from '@/lib/live/catalogOrder';
-import { isLiveCatalogId } from '@/lib/liveCatalogs';
-import { buildCatalogueView, groupHasCatalog } from '@/lib/live/read/viewBuilder.js';
+import { buildCatalogue, countCategories, groupMatches } from '@/lib/live/catalogue';
+import { isLiveCategoryId } from '@/lib/live/categories';
+import { ensureSingleActiveSource, maybeSyncStaleSources, syncSource } from '@/lib/live/sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/**
- * Speed: only the fields the dedup/player path reads leave the database. The
- * full collection (thousands of rows) used to ship whole docs incl. big
- * headers/audit fields on every single page load.
- */
-const PUBLIC_PROJECTION = [
-  'channelId', 'sourceId', 'source', 'tvgId', 'name', 'customName', 'logo', 'customLogo',
-  'category', 'language', 'url', 'format', 'playable', 'hidden', 'keyId', 'key', 'licenseKey',
-  'licenseType', 'cookie', 'userAgent', 'referer', 'headers', 'catalogs', 'logicalChannelId',
-  'order', 'mappingManaged', 'ladderOrder', 'forceProxy', 'playbackHealth',
-].join(' ');
+const gzipAsync = promisify(gzip);
+
+/** Only what a card needs leaves the database. */
+const PROJECTION = 'channelId sourceId name altName groupKey logo category tamil url format hidden';
 
 /**
- * Versioned in-memory cache for the expensive base catalogue (full find +
- * dedup + policy map + ladder/religious processing). It lives on the same
- * global object as the A3 catalogue cache, so every model write (admin edit,
- * sync, rebuild — see lib/catalogVersion.js) bumps the version and clears it.
- * A short TTL is the backstop for non-model state changes.
+ * The whole catalogue is built once and kept for a few seconds; every model
+ * write bumps the version (see lib/catalogVersion.js), so an admin edit is
+ * visible on the next request without waiting for the TTL.
  */
 const BASE_TTL_MS = Number(process.env.LIVE_CHANNELS_CACHE_TTL_MS || 15_000);
 const cacheStore = globalThis.__jashLiveCatalogCache || (globalThis.__jashLiveCatalogCache = { entries: new Map(), version: 0 });
-const BASE_KEY = 'public-channels-base-v6-health';
+const BASE_KEY = 'public-channels-v2';
 
-/**
- * Build (or return cached) base result: every visible, deduplicated logical
- * group BEFORE source/catalog filtering, plus the catalog tab counts. Filter
- * requests then derive from this in-memory base instead of touching Mongo.
- */
-async function loadBaseCatalogue({ tamilOnly }) {
-  const cached = cacheStore.entries.get(BASE_KEY);
-  if (cached && cached.tamilOnly === tamilOnly && cacheStore.version === cached.version && Date.now() - cached.at < BASE_TTL_MS) {
-    return cached.value;
-  }
+const MANUAL_SOURCE = { sourceId: 'manual', label: 'Manual', order: 9999, type: 'manual' };
+
+/** The one source /live is wired to (at most one row). */
+async function activeSources() {
+  return LiveSource.find({ enabled: true }).sort({ order: 1, label: 1 }).lean();
+}
+
+// A source that was just switched on and has never synced would leave /live
+// empty, so its first sync is awaited here — capped at 8 s and at most once a
+// minute. A slow feed keeps syncing in the background and the next request
+// picks the channels up.
+const firstSyncState = (globalThis.__jashLiveFirstSync ||= { at: 0 });
+const FIRST_SYNC_WAIT_MS = 8_000;
+
+async function loadBase() {
+  const hit = cacheStore.entries.get(BASE_KEY);
+  if (hit && hit.version === cacheStore.version && Date.now() - hit.at < BASE_TTL_MS) return hit.value;
 
   await dbConnect();
-  const sourceDocs = await LiveSource.find({ enabled: { $ne: false }, deleted: { $ne: true } }).sort({ priority: 1, label: 1 }).lean();
-  const defaults = sourceDocs.map(s => ({ id: s.sourceId, label: s.label, type: s.type, lastError: s.lastError || '', lastSyncedAt: s.lastSyncedAt }));
-  if(!defaults.some(s=>s.id==='manual')) defaults.push({id:'manual',label:'Manual',type:'manual'});
-  const docs = await LiveChannel.find({ sourceId: { $in: defaults.map(s => s.id) } }).select(PUBLIC_PROJECTION).lean();
-
-  if (!docs.length) {
-    const empty = {
-      empty: true,
-      sources: defaults.map((s) => ({ id: s.id, label: s.label, url: s.url, type: s.type })),
-    };
-    cacheStore.entries.set(BASE_KEY, { at: Date.now(), version: cacheStore.version, tamilOnly, value: empty });
-    return empty;
+  let sources = await activeSources();
+  if (sources.some((source) => !source.lastSyncAt) && Date.now() - firstSyncState.at > 60_000) {
+    firstSyncState.at = Date.now();
+    const pending = sources.filter((source) => !source.lastSyncAt).map((source) => syncSource(source).catch(() => null));
+    const timer = new Promise((resolve) => { setTimeout(resolve, FIRST_SYNC_WAIT_MS).unref?.(); });
+    await Promise.race([Promise.all(pending), timer]);
+    sources = await activeSources();
   }
-
-  // Single shared doc → view-model pipeline (lib/live/read/viewBuilder.js):
-  // the admin manager runs the exact same builder, so its chip counts match
-  // these /live cards by construction.
-  const view = buildCatalogueView(docs.filter(d => eligibleLiveVariant(d)), { tamilOnly });
-
+  // Hand-added channels have no LiveSource row; they belong to MANUAL_SOURCE.
+  const docs = await LiveChannel.find({ sourceId: { $in: [...sources.map((source) => source.sourceId), MANUAL_SOURCE.sourceId] }, hidden: { $ne: true } })
+    .select(PROJECTION).lean();
+  const { groups, totalVariants } = buildCatalogue(docs, [...sources, MANUAL_SOURCE]);
   const value = {
-    empty: false,
-    visibleLogical: view.visibleLogical,
-    catalogs: view.catalogs,
-    totalVariants: view.totalVariants,
-    sources: defaults.filter(s => view.visibleLogical.some(g => g.variants.some(v => v.sourceId === s.id))),
+    channels: groups,
+    totalVariants,
+    categories: countCategories(groups),
+    sources: [...sources, MANUAL_SOURCE].map((source) => ({
+      id: source.sourceId,
+      label: source.label,
+      order: source.order,
+      type: source.type,
+      count: source.count || 0,
+      lastError: source.lastError || '',
+      lastSyncAt: source.lastSyncAt || null,
+    })),
+    empty: !groups.length,
+    generatedAt: new Date().toISOString(),
   };
-  cacheStore.entries.set(BASE_KEY, { at: Date.now(), version: cacheStore.version, tamilOnly, value });
+  cacheStore.entries.set(BASE_KEY, { at: Date.now(), version: cacheStore.version, value });
   return value;
 }
 
 /**
- * GET /api/live/channels?tamilOnly=1&source=all&catalog=main
- * Deduplicated logical channels (one card per base-name) with fallback
- * ladder, filtered by source/catalog and ordered by persisted catalog
- * positions. The heavy base build is cached; filters are pure in-memory.
+ * GET /api/live/channels?scope=tamil|all&category=<id>&q=<text>
+ *
+ * One card per channel name of the active source, with that channel's streams
+ * from the same source as variants, best quality first. Nothing here ever
+ * mixes two sources. `scope=tamil` (the default) is the Tamil-centric view;
+ * `scope=all` adds the other Indian languages the feed carries.
+ *
+ * `count` is the number of cards returned and `totalVariants` the number of
+ * stream rows behind the whole catalogue, not only the filtered cards.
  */
 export async function GET(request) {
   try {
+    // An install that predates the single-source rule can have several sources
+    // switched on; the first request settles that before anything is read.
+    await ensureSingleActiveSource();
+    // The "timer": refresh the active source when it has gone stale, in the
+    // background.
+    void maybeSyncStaleSources();
+
     const { searchParams } = new URL(request.url);
-    const sourceFilter = String(searchParams.get('source') || 'all').toLowerCase();
-    const requestedCatalog = String(searchParams.get('catalog') || '').toLowerCase();
-    const catalogFilter = isLiveCatalogId(requestedCatalog) ? requestedCatalog : '';
-    const tamilOnly = ['1', 'true', 'yes'].includes(String(searchParams.get('tamilOnly') || '').toLowerCase());
+    const scope = String(searchParams.get('scope') || 'tamil').toLowerCase() === 'all' ? 'all' : 'tamil';
+    const categoryParam = String(searchParams.get('category') || '').toLowerCase();
+    const category = isLiveCategoryId(categoryParam) ? categoryParam : '';
+    const query = String(searchParams.get('q') || '').trim();
 
-    const base = await loadBaseCatalogue({ tamilOnly });
-    if (base.empty) {
-      return NextResponse.json(
-        { healthGated:true, ok: true, logical: [], flat: [], groups: 0, totalVariants: 0, sources: base.sources, deduplicated: true, needSync: true, hint: 'No channels in DB yet — run Admin → TV → Sync All Tamil' },
-        { headers: { 'Cache-Control': 'no-store' } },
-      );
-    }
+    const base = await loadBase();
+    let channels = base.channels;
+    if (scope === 'tamil') channels = channels.filter((group) => group.tamil);
+    if (category) channels = channels.filter((group) => group.categories.includes(category));
+    if (query) channels = channels.filter((group) => groupMatches(group, query));
 
-    let logical = base.visibleLogical;
-    if (sourceFilter !== 'all') {
-      logical = logical
-        .filter((g) => g.variants.some((v) => String(v.sourceId).toLowerCase() === sourceFilter))
-        .map((g) => {
-          // Trim variants to only that source for accurate card variant counts.
-          const variants = g.variants.filter((v) => String(v.sourceId).toLowerCase() === sourceFilter);
-          return { ...g, variants, best: variants[0] || g.best, variantCount: variants.length };
-        });
-    }
-
-    // Catalog filter (persisted memberships). Variants stay intact when no
-    // source filter is active, so the fallback ladder reaches every source.
-    if (catalogFilter) {
-      logical = logical.filter((g) => groupHasCatalog(g, catalogFilter));
-    }
-
-    // Inside a fixed catalog the owner's Admin reorder is authoritative
-    // (exact same order as Admin → TV); the virtual "All Tamil" view keeps
-    // family-first ordering. Comparator shared and tested in catalogOrder.js.
-    logical = sortLogicalGroups(logical, catalogFilter);
-
-    return NextResponse.json({
-      healthGated: true, healthNote: 'Only recently validated variants are published. Admin → TV → Preview to validate candidates.',
+    const body = JSON.stringify({
       ok: true,
-      deduplicated: true,
-      groups: logical.length,
+      scope,
+      category: category || 'all',
+      q: query,
+      count: channels.length,
       totalVariants: base.totalVariants,
-      logical,
-      catalog: catalogFilter || 'all',
-      catalogs: base.catalogs,
-      // Backward-compat flat view.
-      flat: logical.flatMap((g) => g.variants.map((v) => ({ ...v, logicalId: g.logicalId, displayName: g.displayName }))),
+      channels,
+      categories: base.categories,
       sources: base.sources,
-    }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (e) {
-    return NextResponse.json({ ok: false, error: e.message }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
+      needSync: base.empty,
+      hint: base.empty ? 'No channels yet. In Admin → TV → Sources, pick the source /live should use and press Sync.' : '',
+      generatedAt: base.generatedAt,
+    });
+    const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Vary: 'Accept-Encoding' };
+
+    // Dynamic route responses are not compressed by the Next server, and this
+    // catalogue is hundreds of kilobytes; gzip it here and keep the result for
+    // as long as the base build it came from is current.
+    if (/\bgzip\b/i.test(request.headers.get('accept-encoding') || '')) {
+      const key = `${BASE_KEY}:gzip:${scope}:${category}:${query}`;
+      const hit = cacheStore.entries.get(key);
+      const gz = hit && hit.version === cacheStore.version && Date.now() - hit.at < BASE_TTL_MS
+        ? hit.value
+        : await gzipAsync(body);
+      cacheStore.entries.set(key, { at: Date.now(), version: cacheStore.version, value: gz });
+      if (cacheStore.entries.size > 24) {
+        const oldest = [...cacheStore.entries.entries()].sort((a, b) => a[1].at - b[1].at)[0]?.[0];
+        if (oldest) cacheStore.entries.delete(oldest);
+      }
+      return new NextResponse(gz, { status: 200, headers: { ...headers, 'Content-Encoding': 'gzip' } });
+    }
+    return new NextResponse(body, { status: 200, headers });
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: error.message }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }
 }

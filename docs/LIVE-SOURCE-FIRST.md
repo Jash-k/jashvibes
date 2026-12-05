@@ -1,5 +1,8 @@
 # Source-first Live TV patch — 13 November 2026
 
+> **Superseded.** This describes the Live TV stack that was removed in the
+> Live TV rebuild. The current system is documented in [`LIVE-TV.md`](LIVE-TV.md).
+
 ## Status
 Implemented locally against commit `447b8f7b747356c7fff3116a9fe318edb5a282c4`. **Not pushed to GitHub or deployed to Render. Real Jio playback is not yet verified. No replacement Jio provider has been installed.**
 

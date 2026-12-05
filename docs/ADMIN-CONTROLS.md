@@ -1,12 +1,13 @@
-# Admin controls — order, audit, orphans, bulk, health
+# Admin controls — order, audit, orphans, bulk, dry runs
 
 The admin panel used to be a set of switches: every control wrote something permanent, nothing
 recorded who changed what, and the Home tab listed titles alphabetically — an order the home page
 does not use, so the panel could not be read as "what a viewer sees". This is the five-step build
 that fixed that, and the rules it follows.
 
-Everything here lives behind `/admin` and `app/api/admin/**`, plus two additions to routes the app
-also uses (`/api/music/playlists`, `app/api/live-service/**`). Nothing in the public pages changed.
+Everything here lives behind `/admin` and `app/api/admin/**`, plus one addition to a route the app
+also uses (`/api/music/playlists`). Nothing in the public pages changed. Live TV has its own two
+screens under `app/api/live/admin/**` — see [`LIVE-TV.md`](LIVE-TV.md).
 
 ## 1. The Home tab mirrors the home page
 
@@ -43,10 +44,11 @@ also uses (`/api/music/playlists`, `app/api/live-service/**`). Nothing in the pu
 - **A move needs two writes**: re-binding an override from an orphaned key to a live one restores the
   old document *and* removes the new copy, which is what an action's `alsoDelete` carries. Without
   it, undo would look half-done.
-- **Irreversible means irreversible.** `catalog.sync`, `catalog.purge`, `live.sync`, `live.purge`,
-  `live.import`, `live.sweep`, `live.dryrun`, `catalog.dryrun`, `extras.import`, `music.playlist.import`
-  and `catalog.overrides.replace` are recorded with `reversible: false` and a reason; History shows
-  *No undo* with that reason instead of a button the server would refuse.
+- **Irreversible means irreversible.** `catalog.sync`, `catalog.purge`, `catalog.dryrun`,
+  `extras.import`, `music.playlist.import` and `catalog.overrides.replace` are recorded with
+  `reversible: false` and a reason; History shows *No undo* with that reason instead of a button the
+  server would refuse. Every Live TV mutation (`live.sync`, `live.source.*`, `live.channel.*`) is
+  recorded the same way: none of them offers undo.
 - Coverage is enforced by test: `scripts/test-admin-controls.cjs` fails if any mutation route stops
   recording. The Music tab talks to the app's own playlist endpoint, so it marks its requests
   `x-jash-admin: 1` and only those are recorded — the owner's ordinary imports are not admin actions.
@@ -92,21 +94,15 @@ override (also undoable).
 - **Backup**: download the whole override set as JSON; import it back in `merge` mode (adds/updates,
   undoable row by row) or `replace` mode (wipes first, irreversible, and says so in the dialog).
 
-## 5. Health and dry runs
+## 5. Dry runs
 
-`GET /api/admin/health`, `POST /api/admin/catalog/sync {mode:'dry'}`, `POST /api/admin/tv/dry-run`
+`POST /api/admin/catalog/sync {mode:'dry'}`
 
-- The Health tab shows one card per subsystem — database state and latency, catalogue cache age and
-  whether a sync is due, override/orphan/duplicate counts, vault, lyrics, live sources and channel
-  health, music match rate, Stremio, Extras, history, and which release manifest the tree matches.
-  Every section reports its own failure instead of blanking the page; every number is read from the
-  thing itself or from the audit trail, never estimated.
 - **Dry runs write nothing.** The catalogue dry run scrapes with TMDB matching and posters disabled,
   diffs it against the cache (added / removed / changed titles), and — the part worth having —
-  reports **which overrides this sync would orphan**, reusing the step-3 key logic. The live dry run
-  parses every enabled source and compares it with what is stored, re-linking by name/tvg-id the way
-  a real sync does, and lists the channels that carry your own catalog placement, EPG override or
-  favourite and would not come back.
+  reports **which overrides this sync would orphan**, reusing the step-3 key logic.
+- The Health tab and the Live TV dry run were removed with the Live TV rebuild: there is no health
+  state to show, and Admin → TV → Sources reports the last sync result of every source directly.
 
 ## Tests
 
@@ -115,7 +111,7 @@ imports stubbed, so the pure logic is exercised — home ordering and pin behavi
 undo routing and refusal reasons, orphan suggestions and their reasons, the bulk planner's no-op and
 pin-preservation rules, duplicate grouping, the dry-run diff and orphan forecast — and then asserts
 statically that every mutation route records, that destructive paths declare themselves, and that
-History and Health are reachable.
+History is reachable.
 
 **Not verified live here:** the sandbox has no MongoDB, so the write paths are exercised by the unit
 tests and by the build, not by clicking through against a real database. The first real check is

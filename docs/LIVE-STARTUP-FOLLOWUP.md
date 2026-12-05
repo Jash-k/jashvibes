@@ -1,5 +1,8 @@
 # Live startup and selected-logo follow-up
 
+> **Superseded.** This describes the Live TV stack that was removed in the
+> Live TV rebuild. The current system is documented in [`LIVE-TV.md`](LIVE-TV.md).
+
 Apply AFTER `jashvibes-live-custom-compatibility.patch` (do not reverse it).
 
 ## Fixes

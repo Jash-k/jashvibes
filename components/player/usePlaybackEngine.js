@@ -936,7 +936,7 @@ export function usePlaybackEngine(options = {}) {
     if (recoveryTimerRef.current) return;
     if (startupPendingRef.current) loadFailedRef.current = true;
 
-    if (!mapped?.retriable) {
+    if (!mapped?.retriable || activePolicy?.isTerminal?.(mapped) === true) {
       loadFailedRef.current = true;
       window.clearTimeout(timeoutRef.current);
       setErrorInfo(mapped);
@@ -967,7 +967,8 @@ export function usePlaybackEngine(options = {}) {
 
     const ladder = activePolicy?.ladder || DEFAULT_LADDER;
     const live = derivePlaybackModel(el).live;
-    const canCorsRetry = !String(el?.currentSrc || el?.src || '').includes('/api/live-proxy') && !String(el?.currentSrc || el?.src || '').includes('/api/live-jio');
+    // A stream already going through our relay cannot be retried with `crossOrigin`.
+    const canCorsRetry = !String(el?.currentSrc || el?.src || '').includes('/api/live-proxy');
     const caps = capabilitiesFor({
       engine: playerRef.current,
       url: el?.currentSrc || el?.src,
