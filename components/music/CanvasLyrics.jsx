@@ -7,9 +7,12 @@ import { IconButton, MusicIcon, Status } from './CanvasBits';
 /*
  * The lyric stage.
  *
- * Pipeline contract it renders: LRCLIB is the only provider, its answer is
- * cached in the database, and lyrics the viewer saved for this song are served
- * before any provider is asked. So there are now three real states, and each one
+ * Pipeline contract it renders: five sources are asked at once (lrc.red and
+ * BetterLyrics for Apple word timing, LRCLIB and KuGou for line timing, YouTube
+ * Music for plain Tamil text), the answer is ranked by recording, then timing,
+ * then language — Tamil script, then romanised Tamil, then English — and it is
+ * cached in the database. Lyrics the viewer saved for this song are served before
+ * any provider is asked. So there are now three real states, and each one
  * has something to do next instead of an empty column:
  *
  *   found        lines, with the karaoke highlight when the source carried timing
@@ -252,8 +255,9 @@ export default function CanvasLyrics({ music, look, update, full, onExpand, onSe
 
   const reasonText = {
     'missing-metadata': 'This song arrived without a title or artist, so there was nothing safe to search for.',
-    'not-in-catalogue': 'LRCLIB does not carry this song. Nothing else is substituted for it.',
-    'identity-rejected': 'A record for this song exists but did not match the title, artist and duration closely enough to trust.',
+    'not-in-catalogue': 'None of the lyrics sources has this song. Nothing else is substituted for it.',
+    'language-mismatch': 'The only records found for this song were another language or another edit, so none of them was shown.',
+    'identity-rejected': 'A record for this song exists but was a different recording, so it was not shown.',
     'provider-error': 'The lyrics provider could not be reached just now.',
   }[reason] || '';
 
@@ -286,6 +290,8 @@ export default function CanvasLyrics({ music, look, update, full, onExpand, onSe
                 aria-pressed={picked === candidate.id} onClick={() => setPicked(candidate.id)}>
                 <MusicIcon name={candidate.synced ? 'wave' : 'text'} size={16}/>
                 <span className="mc-lyric-option-title">{recordLine(candidate, wanted)}</span>
+                {candidate.scriptLabel ? <span className="mc-lyric-option-script">{candidate.script === 'tamil' ? 'தமிழ்' : candidate.script === 'thanglish' ? 'Tanglish' : candidate.script === 'latin' ? 'EN' : candidate.scriptLabel}</span> : null}
+                {candidate.wordTimed ? <span className="mc-lyric-option-script">word</span> : null}
                 {candidate.same === false ? <span className="sr-only">Not this song</span> : null}
                 <span className="mc-lyric-option-time">{mmss(candidate.duration)}</span>
               </button>
@@ -309,6 +315,17 @@ export default function CanvasLyrics({ music, look, update, full, onExpand, onSe
           </div>
         </> : null}
       </div>
+    ) : null}
+    {/* What these words are: the language they are in and the source that found them. It is
+        one quiet line above the text, because the whole complaint was not being able to tell
+        Tamil script from Tanglish from an English translation. */}
+    {lines.length && music.lyricsData?.loadedFor === key ? (
+      <p className={`mc-lyric-provenance${music.lyricsData?.language?.script === 'latin' ? ' is-fallback' : ''}`}>
+        <span>{music.lyricsData?.language?.label || 'Lyrics'}</span>
+        {music.lyricsData?.info?.sourceLabel ? <span>· {music.lyricsData.info.sourceLabel}</span> : null}
+        {music.lyricsData?.wordTimed ? <span>· word timing</span> : music.lyricsData?.matched?.timing === 'line' ? <span>· line timing</span> : null}
+        {music.lyricsData?.language?.script === 'latin' ? <span>· no Tamil record found</span> : null}
+      </p>
     ) : null}
     <div className="mc-lyric-scroll" ref={scroll} tabIndex={0} aria-label="Lyrics text" onWheel={() => setFollowing(false)} onTouchStart={() => setFollowing(false)} onKeyDown={(event) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)) setFollowing(false); }}>
       {!music.playingTrack ? <Status title="Your music, in focus">Choose a track from the Library to start listening.</Status>

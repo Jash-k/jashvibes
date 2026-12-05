@@ -2918,10 +2918,18 @@ html.day-mode .jv-vault-page {
 .jvp-row-host { font-weight: 600; font-size: 11.5px; color: rgba(244, 241, 255, 0.5); }
 
 /* ── the one playback panel, in the player and page alike ── */
+/* The menus and sheets are the same glass as the deck: a translucent sheet the picture reads
+   through, a hairline of frost, and a soft scrim. The opaque 0.98 panel read as a second window
+   laid over the film — the one thing the glass pass removed. */
 .jvp-sheet {
-  border: 1px solid rgba(168, 147, 255, 0.3);
-  background: linear-gradient(180deg, rgba(21, 14, 40, 0.98), rgba(10, 7, 20, 0.98));
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.85), 0 0 40px rgba(168, 147, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(20, 15, 33, 0.86), rgba(9, 6, 18, 0.94));
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 40px rgba(168, 147, 255, 0.08);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .jvp-sheet { background: linear-gradient(180deg, rgba(18, 13, 30, 0.97), rgba(10, 7, 20, 0.98)); }
 }
 .jvp-pill {
   display: inline-flex;
@@ -3522,3 +3530,326 @@ a.is-pending { opacity:0.62; }
   font-size: 15px; line-height: 1; padding: 0.2rem 0.38rem;
 }
 .jv-vault-chip-inferred-series { top: 2rem; }
+
+/* The phone's round search button (AuthGate). Opaque on purpose: it floats over artwork on
+   /music and /live, where a translucent disc vanished into the picture. On those two pages it
+   also sits outside the bar's own padding so it never lands on a title. */
+.jv-search-orb {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(38, 32, 48, 0.96), rgba(16, 12, 22, 0.96));
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+@media (min-width: 1024px) {
+  /* Desktops have the rail, which carries the same action as its bottom item. */
+  .jv-search-orb { display: none; }
+}
+/* /music and /live keep their own chrome; the roundel tucks into the top-left corner and the
+   page bars start their first row after it. */
+@media (max-width: 1023px) {
+  /* Only the row the roundel floats beside moves; the rest of the bar keeps its own padding,
+     so a wide source name is not pushed off the edge. */
+  .jlv-bar-row { padding-left: 3.25rem; }
+  .mc-topbar { padding-left: 3.25rem; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   LIVE TV — the glass page
+   ----------------------------------------------------------------------------
+   The same recipe as the /watch deck, applied to the whole page: one translucent
+   bar, glass pills and chips, glass channel cards, and one accent (#e11d2e, the
+   live red) instead of the six shades of zinc the page grew. Nothing here is
+   interactive by itself; the components carry the behaviour.
+   ──────────────────────────────────────────────────────────────────────────── */
+.jlv-bar {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(16, 10, 26, 0.82), rgba(10, 7, 18, 0.72));
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+}
+.jlv-brand {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #fff;
+}
+.jlv-brand span { color: #ef2d3c; }
+.jlv-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.55);
+  transition: border-color 150ms var(--jvp-ease), background 150ms var(--jvp-ease);
+}
+.jlv-search:focus-within { border-color: rgba(239, 45, 60, 0.6); background: rgba(255, 255, 255, 0.09); }
+.jlv-search input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font-size: 12.5px;
+  color: #fff;
+}
+.jlv-search input::placeholder { color: rgba(255, 255, 255, 0.4); }
+.jlv-search-clear {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  line-height: 1;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.12);
+}
+.jlv-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  transition: border-color 150ms var(--jvp-ease), color 150ms var(--jvp-ease), background 150ms var(--jvp-ease);
+}
+.jlv-icon:hover { border-color: rgba(239, 45, 60, 0.6); color: #fff; background: rgba(239, 45, 60, 0.14); }
+.jlv-seg {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+}
+.jlv-seg-btn {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.6);
+  transition: background 150ms var(--jvp-ease), color 150ms var(--jvp-ease);
+}
+/* A phone shows the language's own name alone; the English gloss returns on a wide bar. */
+@media (max-width: 639px) { .jlv-scope-long { display: none; } }
+.jlv-seg-btn.is-active { background: #e11d2e; color: #fff; box-shadow: 0 6px 18px rgba(225, 29, 46, 0.35); }
+.jlv-source {
+  height: 2rem;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+.jlv-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.78);
+  transition: background 150ms var(--jvp-ease), border-color 150ms var(--jvp-ease);
+}
+.jlv-chip.is-active { border-color: rgba(239, 45, 60, 0.9); background: linear-gradient(180deg, #ef2d3c, #c91524); color: #fff; }
+.jlv-chip-count { padding: 0 0.25rem; border-radius: 999px; background: rgba(255, 255, 255, 0.14); font-size: 9.5px; }
+.jlv-rail-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.6);
+  transition: background 150ms var(--jvp-ease), color 150ms var(--jvp-ease);
+}
+.jlv-rail-btn.is-tv { padding: 0.6rem 0.75rem; font-size: 15px; }
+.jlv-rail-btn:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.jlv-rail-btn.is-active {
+  background: linear-gradient(90deg, rgba(239, 45, 60, 0.26), rgba(239, 45, 60, 0.06));
+  color: #fff;
+  box-shadow: inset 3px 0 0 0 #ef2d3c;
+}
+.jlv-rail-count { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-size: 9.5px; color: rgba(255, 255, 255, 0.72); }
+.jlv-guide {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015));
+}
+@media (min-width: 1024px) {
+  .jlv-guide { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+}
+.jlv-guide-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.jlv-guide-head h3 { font-size: 13px; font-weight: 900; color: #fff; }
+.jlv-guide-head span { font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+.jlv-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+  transition: border-color 160ms var(--jvp-ease), transform 160ms var(--jvp-ease), box-shadow 160ms var(--jvp-ease);
+}
+.jlv-card:hover { border-color: rgba(255, 255, 255, 0.28); transform: translateY(-1px); }
+.jlv-card:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(239, 45, 60, 0.7); }
+.jlv-card.is-active {
+  border-color: rgba(239, 45, 60, 0.9);
+  background: linear-gradient(180deg, rgba(239, 45, 60, 0.16), rgba(239, 45, 60, 0.04));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(239, 45, 60, 0.4);
+}
+.jlv-card-art {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+}
+.jlv-card-art img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+.jlv-live-dot {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #e11d2e;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+.jlv-card-text { padding: 0.35rem 0.4rem 0.45rem; }
+.jlv-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 800; color: #fff; }
+.jlv-card-name.is-tv { font-size: 13.5px; }
+.jlv-card-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; color: rgba(255, 255, 255, 0.5); }
+.jlv-card-meta.is-tv { font-size: 12px; }
+/* The picture sits in the middle of the centre column, not pinned to its top: a tall window
+   used to leave the deck against the bar and a band of nothing underneath it. */
+@media (min-width: 1024px) {
+  .jlv-art { display: grid; place-items: center; }
+}
+.jlv-nowline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.jlv-now-name { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; color: #fff; }
+.jlv-now-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jlv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.82);
+  transition: border-color 150ms var(--jvp-ease), background 150ms var(--jvp-ease), color 150ms var(--jvp-ease);
+}
+.jlv-pill:hover { border-color: rgba(239, 45, 60, 0.6); color: #fff; }
+.jlv-pill.is-on { border-color: rgba(239, 45, 60, 0.7); background: rgba(239, 45, 60, 0.18); color: #ffd7da; }
+.jlv-btn {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  transition: background 150ms var(--jvp-ease), border-color 150ms var(--jvp-ease);
+}
+.jlv-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.3); }
+.jlv-btn.is-primary { border-color: transparent; background: #fff; color: #10100f; }
+.jlv-btn.is-primary:hover { background: #f3f3f3; }
+.jlv-frame {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.jlv-idle {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  align-content: center;
+  gap: 0.6rem;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: radial-gradient(120% 120% at 50% 0%, rgba(239, 45, 60, 0.12), rgba(9, 7, 14, 0.9));
+  padding: 1rem;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.jlv-idle span[aria-hidden] { font-size: 26px; opacity: 0.7; }
+.jlv-error {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 8, 16, 0.7);
+  padding: 1.5rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+.jlv-error-scroll {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  background: linear-gradient(180deg, rgba(12, 8, 20, 0.92), rgba(7, 5, 12, 0.96));
+  padding: 0.75rem;
+}
+@media (min-width: 640px) { .jlv-error-scroll { padding: 1.25rem; } }
+.jlv-error-card {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(26, 18, 34, 0.86), rgba(12, 8, 20, 0.92));
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  padding: 1.25rem;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.6);
+}
+.jlv-error-card h3 { color: #fff; }
+.jlv-skeletons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.25rem; }
+@media (min-width: 640px) { .jlv-skeletons { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .jlv-skeletons { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .jlv-skeletons { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.jlv-skeleton {
+  display: block;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.05) 30%, rgba(255, 255, 255, 0.11) 50%, rgba(255, 255, 255, 0.05) 70%);
+  background-size: 300% 100%;
+  animation: jlv-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes jlv-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .jlv-skeleton { animation: none; }
+  .jlv-card:hover { transform: none; }
+}

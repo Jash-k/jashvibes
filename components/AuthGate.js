@@ -232,18 +232,21 @@ export default function AuthGate({ children }) {
         {veil.visible ? <LoadVeil revealing={veil.revealing} label={veil.label} /> : null}
         {!ownsOwnChrome(pathname) ? <><DayNightToggle /><MobileDock /></> : null}
         {/* Search is the bottom item of the desktop rail. A phone has no rail, so the same
-            action is a round button in the top-left corner; the route content starts below
-            it (see .jv-mobile-chrome) so it never sits on a page title. */}
-        {!ownsOwnChrome(pathname) ? (
+            action is a round button in the top-left corner on *every* page, including the two
+            that draw their own chrome. It is opaque frosted glass with a drop shadow, because a
+            translucent disc over bright artwork (a channel card, an album sleeve) disappeared
+            exactly where it was needed; and `/music` and `/live` leave the top-left corner free
+            for it, so it never sits on a page title. */}
+        {(
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Search"
-            className="fixed left-2 top-2 z-[90] grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-black/70 text-zinc-200 backdrop-blur transition hover:border-red-500/60 hover:text-white active:scale-95 lg:hidden"
+            className={`jv-search-orb fixed left-2 top-2 z-[90] grid place-items-center rounded-full text-zinc-100 transition active:scale-95${ownsOwnChrome(pathname) ? ' is-bare' : ''}`}
           >
             <Icon name="search" className="h-5 w-5" />
           </button>
-        ) : null}
+        )}
         <CommandPalette open={paletteOpen} onClose={setPaletteOpen} />
       </>
     );

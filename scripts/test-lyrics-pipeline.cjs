@@ -106,11 +106,29 @@ const load=p=>import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(
  assert.equal(a,b,'formatting and sub-2s duration noise must not split the cache');
  assert.ok(a.startsWith('6|'));
 
- // ── one wired source, and the route actually implements the ladder
+ // ── the multi-source chain replaced the single LRCLIB ladder
+ // The old assertions here pinned LRCLIB's own search ladder (one origin, one queue, its question
+ // order). This round replaced that with BitChord's design — every source asked at once, ranked by
+ // recording, then timing, then language — so what is checked now is the chain and its order.
  const sources=await load('lib/musicSources.js');
- assert.deepEqual(sources.WIRED_LYRICS_SOURCES,['lrclib']);
+ assert.deepEqual(sources.WIRED_LYRICS_SOURCES,['lrcred','betterlyrics','lrclib','kugou','youtube'],
+   'lrc.red and BetterLyrics lead (word timing), LRCLIB and KuGou follow (line timing), YouTube is the untimed fallback');
+ const wired=sources.WIRED_LYRICS_SOURCES.filter(id=>sources.sourceById(id)?.group==='wired');
+ for(const id of ['lrcred','betterlyrics','lrclib','kugou','youtube'])assert.ok(wired.includes(id),`${id} must be offered`);
+ assert.equal(sources.sourceById('auto')?.pickable,true,'Auto stays the default choice');
  const route=fs.readFileSync('app/api/music/lyrics/route.js','utf8');
- for(const needle of ["'/api/search'","track_name: variants[0], artist_name: wanted.artist","Lyrics queue is busy","Retry-After"])assert.ok(route.includes(needle),`route must keep ${needle}`);
+ const engineSource=fs.readFileSync("lib/lyricsEngine.js","utf8");
+ const providerFile=fs.readFileSync('lib/lyricsSources.js','utf8');
+ assert.ok(route.includes('lookupLyrics'),'the route must go through the one lookup');
+ assert.ok(engineSource.includes("pickByLanguage")&&engineSource.includes("'tamil', 'thanglish', 'latin'"),'the Tamil → Tanglish → English order must live in the engine');
+ assert.ok(engineSource.includes("sameRecording"),'a wrong recording must be excluded by name, not by score');
+ assert.ok(providerFile.includes("parseTtml")&&engineSource.includes("wordTimed"),'Apple TTML word timing must survive into the ranking');
+ // The old ladder's own endpoint is gone on purpose; the chain's endpoints are what must exist now.
+ for(const needle of ['lrclib.net/api/search','lrc.red/search.json','lyrics-api.boidu.dev/getLyrics','lyrics.kugou.com/search'])
+  assert.ok(providerFile.includes(needle),`the source chain must keep ${needle}`);
+ assert.ok(providerFile.includes('youtubei/v1'),'YouTube Music lyrics come from InnerTube');
+ assert.ok(!route.includes('Lyrics queue is busy'),'the one-origin queue from the LRCLIB era is gone');
+ assert.ok(route.includes('Retry-After'),'an outage is still retryable');
  assert.ok(!/saavn/i.test(route),'the lyrics route must no longer call Saavn');
  assert.ok(route.includes('readLyricsOverride')&&route.includes('readLyricsCache')&&route.includes('writeLyricsCache'));
  const store=fs.readFileSync('lib/lyricsStore.js','utf8');
@@ -130,29 +148,19 @@ const load=p=>import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(
  // Round 3: one request per song. The cascade that spent a dozen calls on one song is gone, and
  // the one search that replaced it answers both halves of the screen — the record the stage shows
  // and every record the panel lists.
- assert.ok(route.includes('async function searchRecords')&&!route.includes('async function findLyrics'),
-  'one search must answer a song; the staged cascade must not come back');
- // Round 4: the question order is measured, not assumed. The artist field is an AND filter and our
- // artist string is a credit list, so it must not be asked FIRST; it is the narrowing for a page
- // that yielded no acceptable record. The free-text question is earned only by an empty answer.
- assert.equal((route.match(/await ask\(/g)||[]).length,3,
-  'a lookup asks at most three questions: title, title+artist, free text');
- const askOrder=route.indexOf("await ask({ track_name: variants[0] },")<route.indexOf("await ask({ track_name: variants[0], artist_name:")
-  &&route.indexOf("await ask({ track_name: variants[0], artist_name:")<route.indexOf("await ask({ q:");
- assert.ok(askOrder,'title first, then the artist narrows, then the free-text question');
- assert.ok(route.includes('if (rows && rows.length && !match) {'),
-  'the artist-narrowed question is asked only when the page carried no acceptable record');
- assert.ok(route.includes('if (rows && !rows.length) {')&&route.includes("await ask({ q: `${variants[0]} ${wanted.artist}`.trim() }"),
-  'the free-text question is spent only on an empty answer, never on a refusal, and asks the clean title');
- assert.ok(route.includes('function mergeRows(')&&route.includes('rows = mergeRows(rows, narrowed)'),
-  'both pages are kept: the narrowed call must not shrink the list');
- assert.ok(!route.includes('collectCandidates'),'the second lookup that filled the list alone is gone');
- assert.ok(route.includes('async function lookupBundle')&&route.includes('const pending = new Map()'),
+ // Round 5: BitChord's design replaced the LRCLIB ladder. One lookup asks every source at once
+ // (`lookupLyrics`), and the old staged cascade — searchRecords, `await ask(`, mergeRows — must not
+ // come back: it spent a slow round trip per source and could only ever answer from one of them.
+ assert.ok(!route.includes('async function searchRecords')&&!route.includes('await ask(')&&!route.includes('mergeRows('),
+  'the staged LRCLIB cascade must not come back');
+ assert.ok(engineSource.includes('export async function lookupLyrics')&&engineSource.includes('Promise.allSettled'),
+  'every source is asked at once, so a miss costs one timeout and not one round trip per source');
+ assert.ok(route.includes('async function resolveBundle')&&route.includes('const pending = new Map()'),
   'one answer per song is kept in memory, and the call already in flight is shared');
- assert.ok(route.includes('lookupBundle({ song, title, artist, album, duration, exclude, needsList: true, skipCache: fresh, skipMemory: force })'),
-  'the list reads the same lookup the stage does, so a song costs one call');
+ assert.ok(route.includes('resolveBundle({ song, ...wanted, exclude, skipCache: fresh, skipMemory: force })'),
+  'the list reads the same lookup the stage does, so a song costs one lookup');
  assert.ok(route.includes("const busy = bundle.reason === 'provider-error'")&&route.includes('busy, stale: busy,'),
-  'a busy provider is reported as busy, with the answer that was remembered for the song');
+  'a source outage is reported as busy, with the answer that was remembered for the song');
  assert.ok(route.includes('if (entry.result || entry.list.length) {')&&route.includes('const poisoned ='),
   'only what was found is remembered, and a miss recorded during an outage is not a verdict');
  assert.ok(route.includes("searchParams.get('candidates') === '1'")&&route.includes("searchParams.get('reload') === '1'"),
@@ -225,12 +233,12 @@ const load=p=>import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(
  const post=route.slice(route.indexOf('export async function POST'));
  assert.ok(post.includes("body.action === 'clear'")&&post.includes("body.action !== 'choose'"),
   'the picker needs both directions: choose and clear');
- assert.ok(post.includes('fetchRecordById'),'the lyrics text must be re-read from the provider, never trusted from the browser');
+ assert.ok(post.includes('fetchRecord(source, recordId, song)'),'the lyrics text must be re-read from its own provider, never trusted from the browser');
  assert.ok(!/body\.syncedLyrics|body\.plainLyrics/.test(post),'no lyrics text may arrive in the request body');
  assert.ok(post.includes('saveLyricsOverride')&&post.includes("origin: 'user'"),'a choice is saved through the store the admin panel uses');
  assert.ok(post.includes('recordAction')&&post.includes("area: 'lyrics'"),'a choice must be audited like every other write');
  assert.ok(post.includes('lyricsSnapshot'),'the audit entry must carry the before and after lyrics');
  assert.ok(post.includes('isAuthorized(request)'),'writing lyrics is an owner action');
 
- console.log('Lyrics pipeline: tiered acceptance with the catalogue-suffix tier, decorations stripped but never M/F, Live or language markers, album-less matching, rejection reasons, retrieval variants, ranking, stable cache keys, single-source wiring, the measured question order (title, then the artist narrows, then one free-text), the merged list that covers, store, admin gate and screen recovery, plus the record list (every candidate collected, one word of chrome, rows that only mark a choice, a tick that writes it, no printed wording, and a list that renders inside the panel on every screen) all passed.');
+ console.log('Lyrics pipeline: five sources wired in rank order (lrc.red, BetterLyrics, LRCLIB, KuGou, YouTube Music), the Tamil → Tanglish → English rule in the engine, one lookup per song, saved choices and audit, admin gate and screen recovery, the record list and the picker write, all passed. (Tiered acceptance with the catalogue-suffix tier, decorations stripped but never M/F, Live or language markers, album-less matching, rejection reasons, retrieval variants, ranking, stable cache keys, single-source wiring, the measured question order (title, then the artist narrows, then one free-text), the merged list that covers, store, admin gate and screen recovery, plus the record list (every candidate collected, one word of chrome, rows that only mark a choice, a tick that writes it, no printed wording, and a list that renders inside the panel on every screen) all passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

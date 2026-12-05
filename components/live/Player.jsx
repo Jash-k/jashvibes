@@ -20,7 +20,7 @@ import { createLiveTvPolicy } from '@/lib/player/policy/liveTv';
  */
 
 function Frame({ fill, children }) {
-  const inner = `group/player relative overflow-hidden rounded-2xl border border-white/10 bg-black ${fill ? 'jvp-live-box' : 'aspect-video w-full jvp-live-frame'}`;
+  const inner = `jlv-frame group/player relative overflow-hidden bg-black ${fill ? 'jvp-live-box' : 'aspect-video w-full jvp-live-frame'}`;
   // Desktop: the page hands the player its whole column and the box is the
   // largest 16:9 rectangle that fits it (see .jvp-live-fill in globals.css).
   // A bare `flex-1` there would collapse to nothing, since the parent is not a
@@ -115,7 +115,7 @@ export default function LivePlayer({
 
   if (!variant) {
     return (
-      <div className="rounded-xl border border-white/10 bg-zinc-950 p-6 text-zinc-400">
+      <div className="jlv-error">
         No playable stream for {name} yet. Re-sync its source in Admin → TV → Sources.
       </div>
     );
@@ -125,8 +125,8 @@ export default function LivePlayer({
     const hasNext = variantIdx + 1 < variantCount;
     return (
       <Frame fill={fill}>
-        <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-zinc-950 p-3 sm:p-5">
-          <div className="w-full max-w-md text-center">
+        <div className="jlv-error-scroll">
+          <div className="jlv-error-card w-full max-w-md text-center">
             <p className="text-2xl" aria-hidden="true">📡</p>
             <h3 className="mt-1 text-sm font-black text-white">{name} isn’t playing</h3>
             <p className="mt-1 text-[12px] leading-snug text-zinc-300">{err.reason}</p>
@@ -134,16 +134,16 @@ export default function LivePlayer({
               {variantCount > 1 ? `Tried all ${variantCount} streams from ${sourceLabel}.` : `Stream from ${sourceLabel}.`}
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <button type="button" onClick={resolve} className="rounded-full bg-white px-4 py-1.5 text-xs font-black text-black">
+              <button type="button" onClick={resolve} className="jlv-btn is-primary">
                 Try again
               </button>
               {hasNext ? (
-                <button type="button" onClick={() => onErrorFallback?.(logical, variantIdx)} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20">
+                <button type="button" onClick={() => onErrorFallback?.(logical, variantIdx)} className="jlv-btn">
                   Try next stream →
                 </button>
               ) : null}
               {onBackToSource ? (
-                <button type="button" onClick={onBackToSource} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20">
+                <button type="button" onClick={onBackToSource} className="jlv-btn">
                   Back to the page’s source
                 </button>
               ) : null}
@@ -160,7 +160,7 @@ export default function LivePlayer({
                         key={alternative.channelId}
                         type="button"
                         onClick={() => onPickAlternative(alternative)}
-                        className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[11.5px] font-bold text-zinc-200 transition hover:border-red-500/60 hover:text-white"
+                        className="jlv-btn"
                       >
                         📡 {alternative.label}
                       </button>

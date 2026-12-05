@@ -245,27 +245,34 @@ export default function LivePage() {
 
   return (
     <main className="flex h-[100dvh] flex-col overflow-hidden bg-[#07070a] text-white">
-      <header className="z-30 shrink-0 border-b border-white/10 bg-[#07070a]/90 backdrop-blur-md">
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
-          <Link href="/" className="shrink-0 text-[14px] font-black tracking-[0.14em]">JASH VIBES <span className="text-red-600">LIVE</span></Link>
-          <div className="ml-1 hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-zinc-400 sm:flex sm:max-w-md">
-            🔍
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search channels (English or தமிழ்)…" aria-label="Search channels"
-              className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-zinc-500" />
+      {/* The glass bar: the same recipe as the /watch deck (translucent, blurred, a hairline of
+          frost) so the page and its player read as one design. The search is the one field that
+          must exist on every width — it used to be a second, phone-only copy below the bar. */}
+      <header className="jlv-bar z-30 shrink-0">
+        <div className="jlv-bar-row flex flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
+          <Link href="/" className="jlv-brand shrink-0">JASH VIBES <span>LIVE</span></Link>
+          {/* Phones read this bar in three rows — brand, the search field at full width, then the
+              scope and the source side by side. Desktops read it in one: brand, search, scope,
+              source, then the home and admin roundels at the far right. */}
+          <div className="order-2 flex min-w-0 basis-full flex-wrap items-center gap-1.5 sm:order-3 sm:basis-auto sm:shrink-0 sm:flex-nowrap">
+            <ScopeToggle scope={scope} onScope={setScope} />
+            <SourceSelect sources={sources} value={source} defaultSource={defaultSource} onChange={changeSource} />
           </div>
-          <ScopeToggle scope={scope} onScope={setScope} />
-          <SourceSelect sources={sources} value={source} defaultSource={defaultSource} onChange={changeSource} />
-          <HomeLink className="h-8 w-8 shrink-0 text-sm" />
-          {isAdmin ? (
-            <Link href="/admin?tab=tv" title="Admin" className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-sm text-zinc-300 hover:border-red-500/60">⚙</Link>
-          ) : null}
+          <label className="jlv-search order-1 min-w-0 basis-full sm:order-2 sm:max-w-md sm:flex-1 sm:basis-auto">
+            <span aria-hidden="true">🔍</span>
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search channels (English or தமிழ்)…" aria-label="Search channels" />
+            {query ? (
+              <button type="button" onClick={() => setQuery('')} aria-label="Clear the channel search" className="jlv-search-clear">×</button>
+            ) : null}
+          </label>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:order-4">
+            <HomeLink className="h-9 w-9 text-sm" />
+            {isAdmin ? (
+              <Link href="/admin?tab=tv" title="Admin" aria-label="Admin" className="jlv-icon">⚙</Link>
+            ) : null}
+          </div>
         </div>
         <div className="px-3 pb-2 sm:hidden">
-          <div className="mb-1.5 flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-zinc-400">
-            🔍
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search channels…" aria-label="Search channels"
-              className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-zinc-500" />
-          </div>
           <CategoryChips active={category} onSelect={setCategory} counts={counts} favCount={favs.length} />
         </div>
       </header>
@@ -276,8 +283,8 @@ export default function LivePage() {
         </aside>
 
         {/* Center: the player, with one line about the channel underneath. */}
-        <section className="flex min-h-0 min-w-0 flex-col p-3 sm:p-4">
-          <div className="min-h-0 flex-1">
+        <section className="jlv-stage flex min-h-0 min-w-0 flex-col p-3 sm:p-4">
+          <div className="jlv-art min-h-0 flex-1">
             {active ? (
               <LivePlayer
                 logical={playerLogical}
@@ -293,18 +300,20 @@ export default function LivePage() {
                 onBackToSource={override ? onBackToSource : null}
               />
             ) : (
-              <div className="grid h-full place-items-center rounded-2xl border border-white/10 bg-zinc-950 px-4 text-center text-sm text-zinc-400">
-                {status === 'loading' ? 'Loading channels…' : 'Pick a channel to start watching'}
+              <div className="jlv-idle">
+                <span aria-hidden="true">📺</span>
+                <p>{status === 'loading' ? 'Loading channels…' : 'Pick a channel to start watching'}</p>
+                {status === 'loading' ? <span className="jlv-skeleton mx-auto !h-1 !w-24" /> : null}
               </div>
             )}
           </div>
 
           {active ? (
-            <div className="mt-2 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-zinc-400">
-              <span className="max-w-[14rem] truncate font-bold text-zinc-200">{active.name}</span>
-              <span className="truncate">· {override ? `${override.label} · picked by hand` : pageSourceLabel}</span>
+            <div className="jlv-nowline">
+              <span className="jlv-now-name" title={active.name}>{active.name}</span>
+              <span className="jlv-now-source">· {override ? `${override.label} · picked by hand` : pageSourceLabel}</span>
               {override ? (
-                <button type="button" onClick={onBackToSource} className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10.5px] font-bold text-zinc-200 hover:border-red-500/60">
+                <button type="button" onClick={onBackToSource} className="jlv-pill">
                   Back to {pageSourceLabel}
                 </button>
               ) : null}
@@ -315,9 +324,7 @@ export default function LivePage() {
                   onClick={() => toggleFav(active.id)}
                   aria-pressed={favSet.has(active.id)}
                   title={favSet.has(active.id) ? 'Remove from favorites' : 'Add to favorites'}
-                  className={`rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition ${
-                    favSet.has(active.id) ? 'border-red-500/70 bg-red-500/15 text-red-200' : 'border-white/10 text-zinc-400 hover:border-white/30 hover:text-white'
-                  }`}
+                  className={`jlv-pill ${favSet.has(active.id) ? 'is-on' : ''}`}
                 >
                   ♥ {favSet.has(active.id) ? 'Favorited' : 'Favorite'}
                 </button>
@@ -327,16 +334,19 @@ export default function LivePage() {
         </section>
 
         {/* Right panel: the channel grid is the only scroll area. */}
-        <aside className="flex min-h-0 flex-col border-t border-white/10 bg-white/[0.025] lg:border-l lg:border-t-0">
-          <div className="flex shrink-0 items-center gap-2.5 border-b border-white/10 px-3.5 py-2.5">
-            <h3 className="text-[13px] font-black">{activeTitle}</h3>
-            <span className="text-[11px] text-zinc-500">{filtered.length}</span>
-            <button type="button" onClick={() => setReloadKey((key) => key + 1)}
-              className="ml-auto rounded-full border border-white/10 px-2.5 py-1 text-[10.5px] font-bold text-zinc-300 hover:border-red-500/60">↻ Refresh</button>
+        <aside className="jlv-guide flex min-h-0 flex-col">
+          <div className="jlv-guide-head">
+            <h3>{activeTitle}</h3>
+            <span>{filtered.length}</span>
+            <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="jlv-pill ml-auto">↻ Refresh</button>
           </div>
 
           <div ref={listRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-width:thin] lg:p-3">
-            {status === 'loading' ? <p className="p-6 text-center text-[12.5px] text-zinc-400">Loading channels…</p> : null}
+            {status === 'loading' ? (
+              <div className="jlv-skeletons" aria-label="Loading channels">
+                {Array.from({ length: 9 }).map((_, index) => <span key={index} className="jlv-skeleton" />)}
+              </div>
+            ) : null}
             {status === 'error' ? (
               <div className="m-3 rounded-xl border border-red-500/30 bg-red-950/25 p-3.5 text-[12.5px] text-red-200">
                 <p>Couldn’t load live channels{isAdmin && error ? `: ${error}` : '.'}</p>

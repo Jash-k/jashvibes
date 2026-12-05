@@ -20,7 +20,7 @@ const assert = require('node:assert/strict');
   else if(p==='/api/music/playlists') data={items:[{id:'playlist1',title:'Tamil Mix',type:'playlist'}]};
   else if(p==='/api/music/album') data={item:{...album,songs:[song]}};
   else if(p==='/api/music/search') data={songs:[song],albums:[album],artists:[],playlists:[]};
-  else if(p==='/api/music/lyrics') data={syncedLyrics:'[00:00.00]Hey honey honey\n[00:10.00]கண்ணில் honey',plainLyrics:'Hey honey honey\nகண்ணில் honey'};
+  else if(p==='/api/music/lyrics') data={syncedLyrics:'[00:00.00]Hey honey honey\n[00:10.00]கண்ணில் honey',plainLyrics:'Hey honey honey\nகண்ணில் honey',source:'lrclib',reason:'',wordTimed:false,language:{script:'tamil',label:'Tamil · தமிழ்'},info:{sourceLabel:'LRCLIB'},matched:{timing:'line'},others:[{source:'lrcred',script:'thanglish'}]};
   else if(p==='/api/music/song') data={item:{...song,streamUrls:{}}};
   await route.fulfill({json:data});
  });
@@ -45,6 +45,10 @@ const assert = require('node:assert/strict');
  assert(geometry.body<=geometry.height+1,JSON.stringify(geometry));assert(geometry.width<=geometry.inner+1);assert(geometry.transport<=geometry.height+1);
  await page.locator('.mc-library').getByRole('button',{name:'Return to player',exact:true}).click();
  await page.waitForTimeout(200);assert(await page.locator('.mc-lyric-lines li').count()>0);
+ // The words say what they are: the script, the source, the timing. A panel that shows English
+ // in the Tamil slot without saying so is the bug this line exists to catch.
+ const provenance=(await page.locator('.mc-lyric-provenance').innerText()).replace(/\s+/g,' ');
+ assert.ok(/tamil/i.test(provenance)&&/lrclib/i.test(provenance)&&/line timing/i.test(provenance),'the lyrics announce their script, source and timing: '+provenance);
  // Focus is asked for, never assumed: the two-column screen is what a bare /music opens.
  // Desktop enters and leaves focus with the glyph. Mobile has no glyph: the Library button
  // reopens the sheet, and the sheet covers the player, so it is closed again before the

@@ -1,3 +1,65 @@
+## Tamil lyrics first, then Tanglish, then English — and the Live page in glass (2026-12-05)
+
+Two of the owner's four asks from the same brief; the mobile search button is the
+third (see below).
+
+### Lyrics: one engine, five sources, one rule
+
+*"Messy, sometimes works and sometimes not"* — so the old LRCLIB-only ladder is
+gone, not patched. `lib/lyricsEngine.js` makes one decision for the whole app:
+
+- **Five sources are asked at once** — lrc.red and BetterLyrics (Apple word-timed
+  TTML), LRCLIB and KuGou (line-timed LRC), and YouTube Music's own lyrics tab
+  (plain text). The last one is the BitChord provider the owner asked for; it
+  works, reading `musicDescriptionShelfRenderer.description.runs` rather than the
+  description body, and gives full Tamil script for songs the LRC sources only
+  carry romanised.
+- **The rule is Tamil script → Tanglish → English**, and it is enforced by reading
+  the words, never by trusting a provider's `xml:lang`: lrc.red labels
+  transliterated text as Tamil. A declared language is not evidence.
+- **The answer says what it is.** One quiet line above the words: script, source,
+  timing (`Tamil · தமிழ் · LRCLIB · line timing`), and every row of the record
+  list is badged with its own script. An English fallback is labelled as a
+  fallback, not shown in the Tamil slot.
+- **One recording, or nothing.** Title folded, packaging brackets dropped, version
+  words (`Remix`, `Live`, `Reprise`, `Sped Up`) kept — they name a different
+  recording — and duration checked. Timing only breaks ties inside a language
+  tier, so a Tamil YouTube record beats a word-timed Tanglish one.
+- **The owner's choice wins**, and a choice is re-read from the provider
+  server-side (the browser never sends lyrics text), pinned through the store the
+  admin Lyrics tab uses, and audited (`lyrics.choose` / `lyrics.clear`) with a
+  before/after snapshot. Only found answers are cached; an outage is never stored
+  as a verdict.
+- Measured: *Vaathi Coming* in 880 ms with the pick `lrclib` Tamil (55 lines) and
+  the word-timed Tanglish record one press away; *Mittai Mazhai* correctly settles
+  on Tanglish when no Tamil record exists; *Radhe Radhe* returns nothing rather
+  than a Hindi record.
+- Docs: `docs/lyrics-pipeline.md` rewritten.
+
+### Live TV: the glass page
+
+The Glass Deck is a page, not a player. The bar, the scope toggle, the source
+chip, the category rail and chips, the channel cards, the error card and the
+player frame now share one recipe — translucent, blurred, one accent red — and the
+opaque `jvp-sheet` that laid a second window over the picture is glass too.
+
+- **The bar is one search, on every width.** It used to be a desktop field plus a
+  second, phone-only copy underneath. Phones now read the bar in three rows
+  (brand, search at full width, scope + source) with no horizontal overflow at
+  390 px or 360 px.
+- **The guide draws, it no longer pops.** Nine shimmering card placeholders while
+  channels load, and a proper idle frame before a channel is picked.
+- **`/live` and `/music` keep their own chrome, so the phone search button was
+  missing on both.** It is now rendered on every page, opaque (it vanished over
+  artwork), and both bars leave the top-left corner free for it.
+
+### Checks
+
+- `scripts/test-lyrics-languages.cjs` (new) and `scripts/test-lyrics-pipeline.cjs`
+  both pass; `npm run verify` is green.
+- `scripts/test-music-browser.cjs` now asserts the provenance line at four
+  viewports, so the panel can never silently show the wrong script again.
+
 ## Player UI: the Glass Deck (2026-12-05)
 
 On the owner's pick of the "Glass Deck" direction for `/watch` and `/live`:

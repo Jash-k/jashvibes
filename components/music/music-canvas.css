@@ -150,6 +150,14 @@ html.music-canvas-open body { padding: 0; }
 .mc-lyric-option.is-current::after { content:''; width:6px; height:6px; border-radius:50%; background:var(--mc-accent); flex:0 0 auto; }
 .mc-lyric-option-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mc-lyric-option-time { font-size:11px; color:var(--mc-muted); font-variant-numeric:tabular-nums; }
+/* The script a record is in, on the row itself: தமிழ், Tanglish, EN. The list mixes the three
+   for the same song, so the row has to say which one it is before it is pressed. */
+.mc-lyric-option-script { flex:none; border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:1px 6px; font-size:9px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--mc-muted); }
+/* What the words above are: one quiet line, so Tamil script, Tanglish and an English fallback can
+   never be mistaken for each other again. */
+.mc-lyric-provenance { display:flex; flex-wrap:wrap; gap:.35em; margin:0 0 .4rem; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--mc-muted); }
+.mc-lyric-provenance.is-fallback { color:#f3c77a; }
+.mc-lyric-provenance span + span::before { content:''; }
 /* The dropdown: the whole list in one look, and the only control that says what the marks mean
    without a sentence. Thumb-sized on a phone, same as the rows above it. */
 .mc-lyric-records { display:flex; }

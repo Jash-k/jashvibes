@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-import {
-  chooseLyricMatch, lyricIdentity, lyricRequestMetadata, lyricSameTitle, lyricSearchVariants,
-  LYRICS_MATCH_VERSION, DURATION_TOLERANCE_SECONDS,
-} from '@/lib/lyricsMatch';
+import { lyricRequestMetadata, LYRICS_MATCH_VERSION } from '@/lib/lyricsMatch';
+import { lookupLyrics } from '@/lib/lyricsEngine';
+import { parseTtml } from '@/lib/lyricsSources';
+import { detectScript, SCRIPT_LABEL } from '@/lib/lyricsLang';
 import { isPickable, sourceById } from '@/lib/musicSources';
 import { readLyricsOverride, readLyricsCache, writeLyricsCache, saveLyricsOverride, deleteLyricsOverride, lyricsSongKey } from '@/lib/lyricsStore';
 import { recordAction } from '@/lib/adminAudit';
@@ -11,183 +11,67 @@ import LyricsOverride from '@/models/LyricsOverride';
 import { verifyRequestToken } from '@/lib/serverAuth';
 
 /*
- * GET /api/music/lyrics — one song, one request. POST — choose a record by hand.
+ * GET /api/music/lyrics — one song, every source, one answer. POST — choose a record by hand.
  *
- * The redesign keeps LRCLIB as the only provider, and this round makes a song cost exactly one
- * call:
+ * WHAT CHANGED AND WHY
  *
- *   1. ONE CALL, IN THE RIGHT ORDER. `track_name` alone answers with the whole page — the match
- *      and the list — and is narrowed by `artist_name` only when that page carried nothing the
- *      matcher would accept (our artist string is a credit list, and the field is an AND filter:
- *      measured on 116 catalogue songs, asking with it first lost songs that the title question
- *      finds and returned an empty record list for 27 of them). The free-text `q=` question is
- *      asked only when those two came back with no rows at all — never as a retry after a
- *      refusal: a provider that is refusing this request is refusing the next one too, and the
- *      owner's own retry is worth more than one spent here. The complaint this fixes was a
- *      lookup that made a dozen requests for one song and spent the origin's goodwill on itself.
+ * Before this round LRCLIB was the only provider, and the single score that picked a record had no
+ * idea what language it was in. LRCLIB files one Tamil song three ways — Tamil script, romanised
+ * Tamil ("Vaaththi coming oththae") and English translations — so the stage showed whichever row
+ * happened to win, which is what "sometimes it works, sometimes it does not" looked like. See
+ * docs/lyrics-pipeline.md for the old flow and the measurements that condemned it.
  *
- *   2. ONE ANSWER FOR BOTH JOBS. The same response carries the best record the strict matcher
- *      accepts *and* every record the search returned, so the panel's record list is not a second
- *      look-up. This song's records come first; everything else the search returned — the covers,
- *      the karaoke cuts, the other languages the gate rightly refuses — follows, dimmed, as
- *      context to choose from by hand, and is never an automatic match.
+ * Now the lookup is BitChord's, ported: every source is asked at once and their answers are taken
+ * in rank order (`lib/lyricsEngine.js`). The owner's rule is explicit —
  *
- *   3. MEMORY FIRST, ALWAYS. A song's answer is kept in this process for fifteen minutes and in
- *      MongoDB for 90 days (a miss for 12 hours), and two callers asking for the same song at the
- *      same time share the one call already in flight. A song fetched once is free the next time
- *      the stage or the panel wants it, and a provider outage serves that remembered answer with
- *      a retry symbol instead of an empty column. A failure is stored nowhere.
+ *   1. the right recording (a different song is never shown, whatever its timing),
+ *   2. word timing beats line timing beats none,
+ *   3. and between equals: Tamil script, then romanised Tamil, then English.
  *
- * Acceptance is still the single gate: `lyricIdentity` decides what may be shown, and a rejection
- * is reported with its reason code rather than a blank stage. Nothing is ever substituted from a
- * different song — but a title the *catalogue* decorated (it appends "(Trending Version)",
- * "(Title Theme)", "(LoFi Mix)") is the same recording, so the newest tier accepts it when the
- * artist or the album also agrees and the length matches. That verdict travels as the tier name
- * `catalogue-suffix`, so a wrong pick is traceable.
+ * The sources, each proven live against *Vaathi Coming* on 2026-12-05:
+ *
+ *   lrcred        lrc.red         Apple TTML by ISRC  — Tamil script, word timing, 0.4 s
+ *   betterlyrics  boidu.dev       the same TTML, a second host (no `al` param: it 401s)
+ *   lrclib         lrclib.net     line timing, Tamil script, always up
+ *   kugou          kugou.com      whole lines, for the songs nothing else files
+ *   youtube        YouTube Music  the track's own lyrics tab, plain Tamil script
+ *
+ * WHAT IS KEPT FROM THE OLD ROUTE
+ *
+ * Everything the rest of the app already depends on: the saved/pinned choice wins before any
+ * provider is asked; `?candidates=1` still answers the panel's one request (current record + every
+ * record found, this song's first); `?force=1` and `?reload=1` still mean "look again"; a provider
+ * outage is retryable and is never stored as "this song has no lyrics"; a song looked up once is
+ * remembered in memory for 15 minutes and in MongoDB for 90 days (a miss for 12 hours); two callers
+ * asking for the same song share the one lookup; POST choose/clear still pins text through the same
+ * store the admin panel writes, with an audit row.
  */
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const STAGE_BUDGET_MS = 2500;
-// C — a full multi-stage lookup could previously run for nine seconds before giving
-// up. Six still covers every provider we talk to and surfaces a failure sooner.
-const TOTAL_BUDGET_MS = Number(process.env.LYRICS_TOTAL_BUDGET_MS || 6000);
-// C — how long a provider that just answered 503 is left alone. It was two seconds,
-// which meant that during an outage every retry paid another full stage budget
-// (~2.5 s of waiting) before failing again. Fifteen turns an outage into one slow
-// request per fifteen seconds instead of a slow request on every song.
-const BUSY_COOLDOWN_MS = Number(process.env.LYRICS_BUSY_COOLDOWN_MS || 15000);
-
-function getLyricsApiBase() {
-  return (process.env.LYRICS_API || process.env.LRCLIB || 'https://lrclib.net').replace(/\/+$/, '');
-}
+const BUNDLE_TTL_MS = 15 * 60 * 1000;
+const BUNDLE_LIMIT = 120;
+const NO_STORE = { 'Cache-Control': 'no-store' };
+const json = (data, status = 200) => NextResponse.json(data, { status, headers: NO_STORE });
 
 function normalize(value = '') {
   return String(value || '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
-/* ── provider plumbing: one origin, respectful spacing, honest failures ───── */
-
-class ProviderFailure extends Error {
-  constructor(message, retryAfter = 1, retryable = true) {
-    super(message); this.retryAfter = retryAfter; this.retryable = retryable;
-  }
+function previewLines(text = '', limit = 3) {
+  return String(text || '').split(/\r?\n/)
+    .map((line) => line.replace(/^\s*\[[^\]]+\]\s*/g, '').trim()).filter(Boolean).slice(0, limit);
 }
-const cooldowns = new Map();
-let lyricQueue = Promise.resolve(), queued = 0;
-
-function cooldownError(origin) {
-  const remaining = (cooldowns.get(origin) || 0) - Date.now();
-  return remaining > 0 ? new ProviderFailure('Lyrics provider is busy.', Math.ceil(remaining / 1000)) : null;
+function lineCount(text = '') {
+  return String(text || '').split(/\r?\n/)
+    .map((line) => line.replace(/^\s*\[[^\]]+\]\s*/g, '').trim()).filter(Boolean).length;
 }
 
-async function fetchJson(url, options = {}) {
-  const origin = new URL(url).origin;
-  const blocked = cooldownError(origin);
-  if (blocked) throw blocked;
-  if (queued >= 8) throw new ProviderFailure('Lyrics queue is busy.', 3);
-  const deadline = options.deadline || Date.now() + STAGE_BUDGET_MS;
-  let expired = false, timer;
-  queued++;
-  const work = lyricQueue.catch(() => {}).then(async () => {
-    // Expired entries do not consume a throttle slot or make a late provider request.
-    if (expired || Date.now() >= deadline) throw new ProviderFailure('Lyrics queue timed out.', 2);
-    const blockedNow = cooldownError(origin); if (blockedNow) throw blockedNow;
-    await new Promise(resolve => setTimeout(resolve, 220));
-    if (expired || Date.now() >= deadline) throw new ProviderFailure('Lyrics queue timed out.', 2);
-    return fetchJsonNow(url, { ...options, deadline });
-  }).finally(() => { queued--; });
-  lyricQueue = work.catch(() => {});
-  try {
-    return await Promise.race([work, new Promise((_, reject) => {
-      timer = setTimeout(() => { expired = true; reject(new ProviderFailure('Lyrics lookup timed out.', 2)); }, Math.max(1, deadline - Date.now()));
-    })]);
-  } finally { clearTimeout(timer); }
-}
+/* ── memory: the same answer for the same song, twice ─────────────────────── */
 
-async function fetchJsonNow(url, options = {}) {
-  const { timeout = STAGE_BUDGET_MS, deadline, ...rest } = options;
-  let response;
-  try {
-    response = await fetch(url, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(Math.max(1, Math.min(timeout, deadline ? deadline - Date.now() : timeout))),
-      ...rest,
-      headers: { Accept: 'application/json', 'User-Agent': 'JaSH-ViBeS/11.0 (https://github.com/Jash-k/jashvibes)', ...(rest.headers || {}) },
-    });
-  } catch { throw new ProviderFailure('Could not reach the lyrics provider.', 2); }
-  if (response.status === 404) return null;
-  if (response.status === 429 || response.status === 503) {
-    const retry = response.headers.get('retry-after');
-    const until = /^\d+$/.test(retry || '') ? Date.now() + Number(retry) * 1000 : Date.parse(retry || '');
-    cooldowns.set(new URL(url).origin, Number.isFinite(until) ? until : Date.now() + (response.status === 429 ? 30000 : BUSY_COOLDOWN_MS));
-    throw new ProviderFailure('Lyrics provider is busy.', Math.max(1, Math.ceil(((cooldowns.get(new URL(url).origin)) - Date.now()) / 1000)));
-  }
-  if (!response.ok) throw new ProviderFailure(`Lyrics provider returned HTTP ${response.status}.`, 2, response.status >= 500);
-  try { return await response.json(); } catch { throw new ProviderFailure('Lyrics provider returned an invalid response.', 2); }
-}
-
-/* ── retrieval: both LRCLIB questions, stage by stage ────────────────────── */
-
-function lrclibScore(item = {}, wanted = {}) {
-  const title = item.trackName || item.name || '';
-  const wantedTitle = wanted.title || '';
-  const artist = item.artistName || '';
-  let score = 0;
-  if (title.toLowerCase() === wantedTitle.toLowerCase()) score += 120;
-  else if (title.toLowerCase().includes(wantedTitle.toLowerCase())) score += 70;
-  const artistTokens = String(wanted.artist || '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1);
-  const hits = artistTokens.filter((token) => artist.toLowerCase().includes(token)).length;
-  score += artistTokens.length ? Math.round((hits / artistTokens.length) * 70) : 0;
-  if (item.albumName && wanted.album && String(item.albumName).toLowerCase().includes(String(wanted.album).toLowerCase())) score += 25;
-  const delta = Math.abs((Number(item.duration) || 0) - (Number(wanted.duration) || 0));
-  if (Number(wanted.duration) > 0 && Number(item.duration) > 0) {
-    if (delta <= 2) score += 30; else if (delta <= DURATION_TOLERANCE_SECONDS) score += 20; else score += Math.max(-30, 15 - delta);
-  }
-  if (item.syncedLyrics) score += 12;
-  if (item.plainLyrics) score += 8;
-  return score;
-}
-
-function stripTags(value = '') {
-  return String(value || '').split(/\r?\n/).map((line) => line.replace(/^\s*\[[^\]]+\]\s*/g, '').trim()).filter(Boolean).join('\n');
-}
-
-function mapResult(item, sourceUrl, wanted) {
-  const plainLyrics = item.plainLyrics || stripTags(item.syncedLyrics || '');
-  return {
-    lyrics: plainLyrics || item.syncedLyrics || '',
-    plainLyrics,
-    syncedLyrics: item.syncedLyrics || '',
-    instrumental: Boolean(item.instrumental),
-    source: 'lrclib',
-    sourceUrl,
-    matched: {
-      id: item.id, trackName: item.trackName || item.name || '', artistName: item.artistName || '',
-      albumName: item.albumName || '', duration: item.duration || 0,
-      score: lrclibScore(item, wanted), tier: item.matchTier || null,
-    },
-    matchVersion: LYRICS_MATCH_VERSION,
-  };
-}
-
-/* ── retrieval: one call per song, one memory of the answer ─────────────── */
-
-/**
- * The one place a lyrics lookup happens: memory → database → provider, and what comes back is
- * remembered as a whole — the matched record *and* the list — under one song key.
- *
- * Two reasons, both about the provider's patience. One song's answer is wanted by two parts of the
- * screen (the stage's lines and the panel's list), and a second request for one song is one more
- * than LRCLIB needs to answer. And the retry a person presses after a 503 has to be the *next*
- * call, so a failure is stored nowhere: it is reported, and the last good answer for that song, if
- * there is one, is served with `stale` set.
- */
 const bundles = new Map();
 const pending = new Map();
-const BUNDLE_TTL_MS = 15 * 60 * 1000;
-const BUNDLE_LIMIT = 80;
 
 function readBundle(key) {
   const entry = key ? bundles.get(key) : null;
@@ -202,193 +86,116 @@ function writeBundle(key, entry) {
   bundles.set(key, { at: Date.now(), ...entry });
 }
 
-function mergeRows(first = [], second = []) {
-  const seen = new Map();
-  for (const row of [...first, ...second]) {
-    const id = row?.id != null ? String(row.id) : '';
-    if (!id) continue;
-    const previous = seen.get(id);
-    if (!previous || (!previous.syncedLyrics && row.syncedLyrics)) seen.set(id, row);
-  }
-  return [...seen.values()];
-}
-
 /**
- * ONE call, asked in the order a person would ask it — measured, not assumed.
+ * The stage's answer and the panel's list are one lookup.
  *
- *   1. `track_name` ALONE. LRCLIB treats the search fields as an AND filter, and our artist
- *      string is a credit list (lyricist, composer, singers joined) that rarely equals LRCLIB's
- *      own `artistName`, so `track_name` + `artist_name` answers 200 with an EMPTY array far more
- *      often than it helps: measured on 116 real catalogue songs, title-alone found songs the
- *      artist form lost, and returned a full 20-row list where the artist form returned none. The
- *      title question also answers with the whole page, which is what the panel's list needs.
- *   2. `track_name` + `artist_name` ONLY when step 1 returned rows but no record passed the
- *      matcher — the narrowing that pulls the exact record out of a crowded common title's page.
- *   3. `q=` free text ONLY when steps 1–2 returned no rows at all (the question LRCLIB's own site
- *      asks). An empty answer is worth one different question; a refusal or a rejection is not.
- *
- * Rows from the stages that ran are merged (one copy per record, preferring the timed one) and
- * returned even when no record passes the strict matcher. The matcher decides what is *shown*;
- * the list is how a person reaches the live cut, the cover or the other album it refused, so
- * "no match" must not mean "nothing to show".
+ * A record chosen by hand (POST choose) is stored as an override, not here, so it wins even when
+ * the sources would answer differently; what is cached is only what the automatic lookup found.
  */
-async function searchRecords({ title, artist, album, duration, exclude = [], base = getLyricsApiBase() }) {
-  const metadata = lyricRequestMetadata({ title, artists: artist, album, duration });
-  const wanted = { title: metadata.title, artist: normalize(metadata.artist), album: metadata.album, duration: metadata.duration };
-  const attempts = [];
-  if (!wanted.title || !wanted.artist) {
-    return { wanted, rows: [], match: null, attempts, reason: 'missing-metadata', failure: null };
-  }
-  const variants = lyricSearchVariants({ title: wanted.title, album: wanted.album });
-  const blocked = new Set(exclude);
-  let failure = null;
-
-  const ask = async (params, stage) => {
-    const url = new URL('/api/search', base + '/');
-    for (const [field, value] of Object.entries(params)) if (value !== '' && value != null) url.searchParams.set(field, String(value));
-    let payload;
-    try {
-      payload = await fetchJson(url.toString(), { deadline: Date.now() + STAGE_BUDGET_MS });
-    } catch (error) {
-      failure = error;
-      attempts.push({ stage, outcome: 'error', message: error.message });
-      return null;
-    }
-    if (payload === null) { attempts.push({ stage, outcome: 'not-found' }); return null; }
-    const rows = (Array.isArray(payload) ? payload : [payload])
-      .filter((row) => row && typeof row === 'object' && row.id != null && !blocked.has(String(row.id)));
-    attempts.push({ stage, outcome: rows.length ? 'rows' : 'empty', candidates: rows.length });
-    return rows;
-  };
-
-  // The strict rules only ever see this song's own records; the rest of the search is shown after
-  // them, dimmed, and can be picked by hand but never chosen for the song automatically.
-  const judge = (list) => chooseLyricMatch(
-    list.filter((row) => lyricSameTitle(row.trackName || row.name || '', wanted.title)), wanted,
-  );
-
-  // 1. the title alone — the answer that fills the page, and usually the match
-  let rows = await ask({ track_name: variants[0] }, `search-track_name:${variants[0].slice(0, 40)}`);
-  let match = rows && rows.length ? judge(rows) : null;
-
-  // 2. the artist narrows — only when that page carried no record the matcher would accept
-  if (rows && rows.length && !match) {
-    const narrowed = await ask({ track_name: variants[0], artist_name: wanted.artist }, 'search-title+artist');
-    if (narrowed && narrowed.length) { rows = mergeRows(rows, narrowed); match = judge(rows); }
-  }
-
-  // 3. and only a wholly empty answer earns the free-text question
-  if (rows && !rows.length) {
-    const loose = await ask({ q: `${variants[0]} ${wanted.artist}`.trim() }, 'search-q:title+artist');
-    if (loose && loose.length) { rows = loose; match = judge(rows); }
-  }
-
-  if (!rows) return { wanted, rows: [], match: null, attempts, reason: 'provider-error', failure };
-  return { wanted, rows, match, attempts, reason: match ? null : (rows.length ? 'identity-rejected' : 'not-in-catalogue'), failure };
-}
-
-/** The search's rows as the panel's list: this song's records first, then the rest, dimmed. */
-function listRows({ rows = [], wanted = {}, autoId = '' }) {
-  const gap = (row) => (Number(wanted.duration) > 0 && Number(row.duration) > 0 ? Math.abs(Number(row.duration) - Number(wanted.duration)) : Number.MAX_SAFE_INTEGER);
-  return rows.map((row) => {
-    const id = String(row.id);
-    return {
-      id,
-      title: normalize(row.trackName || row.name || ''),
-      artist: normalize(row.artistName || ''),
-      album: normalize(row.albumName || ''),
-      duration: Number(row.duration) || 0,
-      synced: Boolean(row.syncedLyrics),
-      lines: lineCount(row.syncedLyrics || row.plainLyrics || ''),
-      preview: previewLines(row.syncedLyrics || row.plainLyrics || '', 2),
-      score: scorePercent(lrclibScore(row, wanted)),
-      // Whether this record carries the song's own name. `false` is not an error: it is the rest
-      // of the search, kept for the person to look through.
-      same: lyricSameTitle(row.trackName || row.name || '', wanted.title),
-      auto: id === autoId,
-    };
-  }).sort((a, b) => {
-    if (a.auto !== b.auto) return a.auto ? -1 : 1;
-    if (a.same !== b.same) return a.same ? -1 : 1;
-    if (a.synced !== b.synced) return a.synced ? -1 : 1;
-    return gap(a) - gap(b) || b.score - a.score || a.title.localeCompare(b.title);
-  });
-}
-
-/**
- * The lookup the two routes share. `needsList` is the panel asking for the records as well; a
- * record cached before this round (a payload with no list) still answers the stage, but the panel
- * asks once more and the answer it gets is written with a list — so the cache heals itself instead
- * of keeping a song listless for 90 days.
- */
-async function lookupBundle({ song = {}, title, artist, album, duration, exclude = '', base = getLyricsApiBase(), needsList = false, skipCache = false, skipMemory = false }) {
+async function resolveBundle({ song, title, artist, album, duration, exclude = '', skipCache = false, skipMemory = false }) {
   const key = lyricsSongKey(song);
   if (!skipMemory) {
     const memory = readBundle(key);
-    if (memory && (!needsList || memory.list?.length || memory.result === null)) return { ...memory, cached: true, stale: false, busy: false };
+    if (memory) return { ...memory, cached: true };
   }
   if (!skipCache && key) {
     const stored = await readLyricsCache(song).catch(() => null);
     // A miss recorded during an outage is not a fact about the song: it is ignored and asked again.
     const poisoned = stored?.status === 'none' && stored.reason === 'provider-error';
-    if (stored && !poisoned && (!needsList || Array.isArray(stored.list))) {
+    if (stored && !poisoned) {
       const entry = {
         result: stored.status === 'ok' ? (stored.payload || null) : null,
         list: Array.isArray(stored.list) ? stored.list : [],
         autoId: String(stored.autoId || ''),
         reason: stored.status === 'ok' ? null : (stored.reason || 'not-in-catalogue'),
-        attempts: [],
+        failures: [],
       };
-      if (entry.result || entry.list.length) writeBundle(key, entry);
-      return { ...entry, cached: true, stale: false, busy: false };
+      writeBundle(key, entry);
+      return { ...entry, cached: true };
     }
   }
-  // Two callers, one song, one call: whoever asks second joins the lookup already in flight — but
-  // "ask again" never joins anything, because that request would be answered by the very call it
-  // was asking to replace.
   if (key && !skipCache && !skipMemory && pending.has(key)) return pending.get(key);
   const work = (async () => {
-    const searched = await searchRecords({ title, artist, album, duration, exclude: String(exclude).split(',').filter(Boolean), base });
-    const autoId = searched.match?.id != null ? String(searched.match.id) : '';
+    const looked = await lookupLyrics({ title, artist, album, duration, exclude: String(exclude).split(',').filter(Boolean) });
     const entry = {
-      result: searched.match ? mapResult(searched.match, new URL(`/api/get/${searched.match.id}`, base + '/').toString(), searched.wanted) : null,
-      list: listRows({ rows: searched.rows, wanted: searched.wanted, autoId }),
-      autoId,
-      reason: searched.reason,
-      attempts: searched.attempts,
-      failure: searched.failure || null,
+      result: looked.chosen ? mapResult(looked.chosen, looked.info) : null,
+      list: looked.records.map((record) => ({
+        ...listRow(record, looked.wanted, looked.chosen),
+      })),
+      autoId: looked.chosen ? recordKey(looked.chosen) : '',
+      reason: looked.reason,
+      failures: looked.failures,
+      ms: looked.ms,
     };
-    // A refusal is remembered nowhere. What was found — a match, or the other records, or both —
-    // is remembered in both memories, so the next look costs nothing.
     if (entry.result || entry.list.length) {
       writeBundle(key, entry);
-      writeLyricsCache(song, { status: entry.result ? 'ok' : 'none', payload: entry.result, reason: entry.reason || '', list: entry.list, autoId: entry.autoId });
+      writeLyricsCache(song, {
+        status: entry.result ? 'ok' : 'none', payload: entry.result, reason: entry.reason || '',
+        list: entry.list, autoId: entry.autoId,
+      });
     }
-    return { ...entry, cached: false, stale: false, busy: false };
+    return { ...entry, cached: false };
   })().finally(() => { if (key) pending.delete(key); });
   if (key) pending.set(key, work);
   return work;
 }
 
-/* ── picker helpers ──────────────────────────────────────────────────────── */
+/** A record's stable id across sources: `<source>:<record>` — LRCLIB has numeric ids, lrc.red an ISRC. */
+const recordKey = (record = {}) => `${record.source}:${record.recordId || record.isrc || ''}`;
 
-const MAX_LRCLIB_SCORE = 265;
-const scorePercent = (score = 0) => Math.max(0, Math.min(99, Math.round((Number(score) || 0) / MAX_LRCLIB_SCORE * 100)));
-const previewLines = (text = '', limit = 3) => String(text || '').split(/\r?\n/)
-  .map((line) => line.replace(/^\s*\[[^\]]+\]\s*/g, '').trim()).filter(Boolean).slice(0, limit);
-const lineCount = (text = '') => String(text || '').split(/\r?\n/)
-  .map((line) => line.replace(/^\s*\[[^\]]+\]\s*/g, '').trim()).filter(Boolean).length;
+function mapResult(record, info) {
+  const words = Array.isArray(record.words) ? record.words : [];
+  return {
+    lyrics: record.plainLyrics || record.syncedLyrics || '',
+    plainLyrics: record.plainLyrics || '',
+    syncedLyrics: record.syncedLyrics || '',
+    instrumental: Boolean(record.instrumental),
+    source: record.source,
+    sourceUrl: record.sourceUrl || '',
+    // The extra this round exists for: word timing, which the stage can highlight per syllable.
+    words: words.length ? words : undefined,
+    wordTimed: Boolean(record.wordTimed),
+    language: { script: record.script || '', label: SCRIPT_LABEL[record.script] || '', declared: record.lang || '' },
+    info,
+    matched: {
+      id: recordKey(record),
+      trackName: record.title || '',
+      artistName: record.artist || '',
+      albumName: record.album || '',
+      duration: record.duration || 0,
+      score: record.score || 0,
+      source: record.source,
+      script: record.script || '',
+      timing: record.wordTimed ? 'word' : record.synced ? 'line' : 'none',
+    },
+    matchVersion: LYRICS_MATCH_VERSION,
+  };
+}
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
-const json = (data, status = 200) => NextResponse.json(data, { status, headers: NO_STORE });
+function listRow(record, wanted = {}, chosen = null) {
+  return {
+    id: recordKey(record),
+    source: record.source,
+    title: normalize(record.title || ''),
+    artist: normalize(record.artist || ''),
+    album: normalize(record.album || ''),
+    duration: Number(record.duration) || 0,
+    synced: Boolean(record.synced),
+    wordTimed: Boolean(record.wordTimed),
+    lines: lineCount(record.syncedLyrics || record.plainLyrics || ''),
+    preview: previewLines(record.syncedLyrics || record.plainLyrics || '', 2),
+    score: Math.max(0, Math.min(99, Math.round(Number(record.score) || 0))),
+    same: Boolean(record.same),
+    script: record.script || detectScript(record.plainLyrics || ''),
+    scriptLabel: SCRIPT_LABEL[record.script] || '',
+    auto: chosen ? recordKey(chosen) === recordKey(record) : false,
+    // Why it is here rather than on the stage: the panel can say it in a word.
+    note: record.wordTimed ? 'word timing' : record.synced ? 'line timing' : 'no timing',
+    wantedDuration: Number(wanted.duration) || 0,
+  };
+}
 
-const MESSAGES = {
-  'missing-metadata': 'This song arrived without a title or artist, so there was nothing safe to look up.',
-  'not-in-catalogue': 'LRCLIB does not have this song. Nothing else is substituted — you can paste the lyrics for it.',
-  'identity-rejected': 'LRCLIB returned records for this song but none matched its title, artist and duration closely enough to show.',
-  'provider-error': 'The lyrics provider could not be reached.',
-  'user-saved': '',
-};
+/* ── owner check (unchanged) ─────────────────────────────────────────────── */
 
 const accessToken = (password = '') => crypto.createHash('sha256').update(`jash-theatre:${password}`).digest('hex');
 
@@ -408,14 +215,14 @@ function isAuthorized(request) {
   return false;
 }
 
+/* ── POST: pin a record, or clear the pin ─────────────────────────────────── */
+
 /**
  * POST /api/music/lyrics — { action: 'choose' | 'clear', …song, candidateId }
  *
- * `choose` pins one LRCLIB record to this song by saving its text through the same store the admin
- * panel uses, so it wins on every device, survives a provider outage, and shows up in the Lyrics
- * tab as saved lyrics. It is recorded in the audit trail like any other write.
- *
- * `clear` removes that pin, which is the way back to the automatic match.
+ * `candidateId` is `<source>:<record>` (what the panel's list shows). The record is fetched from
+ * the provider again — never trusted from the browser — and saved through the same store the admin
+ * panel uses, so the choice wins on every device, survives an outage and appears in the Lyrics tab.
  */
 export async function POST(request) {
   if (!isAuthorized(request)) {
@@ -446,54 +253,83 @@ export async function POST(request) {
 
     if (body.action !== 'choose') return json({ ok: false, message: 'Unknown lyrics action.' }, 400);
 
-    const candidateId = String(body.candidateId || '').replace(/[^0-9]/g, '').slice(0, 20);
-    if (!candidateId) return json({ ok: false, message: 'No lyric record was chosen.' }, 400);
+    const raw = String(body.candidateId || '');
+    const separator = raw.indexOf(':');
+    const source = separator > 0 ? raw.slice(0, separator) : 'lrclib';
+    const recordId = separator > 0 ? raw.slice(separator + 1) : raw;
+    if (!recordId) return json({ ok: false, message: 'No lyric record was chosen.' }, 400);
 
-    // Fetch the record from the provider — never trust a copy sent by the browser.
-    const record = await fetchRecordById(candidateId);
+    // Fetch the record from its own provider — never trust a copy sent by the browser.
+    const record = await fetchRecord(source, recordId, song);
     if (!record) return json({ ok: false, message: 'That record is no longer available at the provider.' }, 404);
-    const plainLyrics = String(record.plainLyrics || '');
-    const syncedLyrics = String(record.syncedLyrics || '');
-    if (!plainLyrics.trim() && !syncedLyrics.trim()) {
+    if (!record.plainLyrics?.trim() && !record.syncedLyrics?.trim()) {
       return json({ ok: false, message: 'That record has no lyrics text in it.' }, 409);
     }
 
     const before = await LyricsOverride.findOne({ key }).lean().catch(() => null);
-    // What the automatic matcher would have said about this record. It is recorded, not enforced:
-    // the owner can see the title, artist, album and length in the dropdown, so their pick wins —
-    // but the reason travels with it, because "you chose a record the matcher would reject" is
-    // exactly the sort of thing worth being able to read back later.
-    const identity = lyricIdentity(record, { title: song.title, artist: song.artist, album: song.album, duration: song.duration });
-    const verdict = identity?.ok ? `matched: ${identity.tier || 'ok'}` : `matcher would reject: ${identity?.reason || 'unknown'}`;
-    const note = `Chosen from LRCLIB record ${candidateId} — ${normalize(record.trackName || '')}${record.artistName ? ` · ${normalize(record.artistName)}` : ''}${record.albumName ? ` · ${normalize(record.albumName)}` : ''} (${verdict})`;
-    await saveLyricsOverride(song, { plainLyrics, syncedLyrics, note: note.slice(0, 400), origin: 'user' });
+    const note = `Chosen from ${source} record ${recordId} — ${normalize(record.title || '')}`
+      + `${record.artist ? ` · ${normalize(record.artist)}` : ''}${record.script ? ` · ${record.script}` : ''}`;
+    await saveLyricsOverride(song, { plainLyrics: record.plainLyrics, syncedLyrics: record.syncedLyrics, note: note.slice(0, 400), origin: 'user' });
     const after = await LyricsOverride.findOne({ key }).lean().catch(() => null);
     await recordAction({
       area: 'lyrics', action: 'lyrics.choose', targetModel: 'LyricsOverride',
-      summary: `Picked a different lyrics record for “${song.title}” — ${syncedLyrics ? 'synced' : 'plain'} version, ${normalize(record.trackName || '')}`,
+      summary: `Picked a different lyrics record for “${song.title}” — ${record.syncedLyrics ? 'synced' : 'plain'} version, ${normalize(record.title || '')} (${source})`,
       target: { kind: 'lyrics-override', key, label: song.title },
       before: before ? lyricsSnapshot(before) : null,
       after: after ? lyricsSnapshot(after) : null,
     });
     return json({
-      ok: true, key, synced: Boolean(syncedLyrics), plainLyrics, syncedLyrics,
-      title: normalize(record.trackName || ''), artist: normalize(record.artistName || ''),
-      identity: identity ? { ok: Boolean(identity.ok), tier: identity.tier || '', reason: identity.reason || '' } : null,
+      ok: true, key, synced: Boolean(record.syncedLyrics), plainLyrics: record.plainLyrics, syncedLyrics: record.syncedLyrics,
+      title: normalize(record.title || ''), artist: normalize(record.artist || ''), source,
+      script: record.script || '',
     });
   } catch (error) {
     return json({ ok: false, message: error.message || 'Could not save that choice.' }, error.status || 503);
   }
 }
 
-/** One LRCLIB record by id, through the same queue and cooldowns as every other lookup. */
-async function fetchRecordById(id, base = getLyricsApiBase()) {
-  for (const path of [`/api/get/${id}`, `/api/get?id=${id}`]) {
-    try {
-      const payload = await fetchJson(new URL(path, base + '/').toString(), { deadline: Date.now() + STAGE_BUDGET_MS });
-      if (payload && typeof payload === 'object' && !Array.isArray(payload)) return payload;
-    } catch { /* try the next shape */ }
-  }
-  return null;
+/** One record by id, through the same providers the lookup uses. */
+async function fetchRecord(source, recordId, song = {}) {
+  const wanted = { title: song.title, artist: song.artist, album: song.album, duration: Number(song.duration) || 0 };
+  try {
+    if (source === 'lrclib') {
+      const response = await fetch(`https://lrclib.net/api/get/${encodeURIComponent(recordId.replace(/[^0-9]/g, ''))}`, {
+        cache: 'no-store', headers: { 'User-Agent': 'JaSH-ViBeS/11.0', Accept: 'application/json' }, signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return null;
+      const row = await response.json();
+      const text = row.syncedLyrics || row.plainLyrics || '';
+      return {
+        source, recordId: String(row.id), title: row.trackName || '', artist: row.artistName || '', album: row.albumName || '',
+        duration: Number(row.duration) || 0, synced: Boolean(row.syncedLyrics), plainLyrics: row.plainLyrics || String(row.syncedLyrics || '').replace(/^\s*\[[^\]]+\]\s*/gm, '').trim(),
+        syncedLyrics: row.syncedLyrics || '', script: detectScript(text), wordTimed: false,
+      };
+    }
+    if (source === 'lrcred') {
+      const response = await fetch(`https://lrc.red/s/${encodeURIComponent(recordId)}.ttml`, {
+        cache: 'no-store', headers: { 'User-Agent': 'JaSH-ViBeS/11.0' }, signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return null;
+      const parsed = parseTtml(await response.text());
+      if (!parsed.lines.length) return null;
+      const lrc = parsed.lines.map((line) => {
+        const mins = Math.floor(line.time / 60);
+        const secs = (line.time - mins * 60).toFixed(2).padStart(5, '0');
+        return `[${String(mins).padStart(2, '0')}:${secs}]${line.text}`;
+      }).join('\n');
+      return {
+        source, isrc: recordId, title: song.title, artist: song.artist, album: song.album, duration: Number(song.duration) || 0,
+        synced: true, wordTimed: parsed.words.length > 0, script: 'tamil',
+        plainLyrics: parsed.lines.map((line) => line.text).join('\n'),
+        syncedLyrics: lrc,
+      };
+    }
+    // Every other source is reproduced by asking it for this song and taking the row whose key
+    // matches — the same code path as the lookup, so a pinned record is the one that was listed.
+    const looked = await lookupLyrics({ ...wanted, sources: [source] });
+    const found = looked.records.find((record) => recordKey(record) === `${source}:${recordId}`);
+    return found || null;
+  } catch { return null; }
 }
 
 function lyricsSnapshot(doc = {}) {
@@ -505,7 +341,7 @@ function lyricsSnapshot(doc = {}) {
   };
 }
 
-/* ── GET ─────────────────────────────────────────────────────────────────── */
+/* ── GET ──────────────────────────────────────────────────────────────────── */
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -514,7 +350,7 @@ export async function GET(request) {
   const artist = String(searchParams.get('artist') || searchParams.get('artists') || '').trim();
   const album = String(searchParams.get('album') || '').trim();
   const duration = Number(searchParams.get('duration') || 0);
-  const exclude = String(searchParams.get('exclude') || '').replace(/[^0-9,]/g, '').slice(0, 500);
+  const exclude = String(searchParams.get('exclude') || '').slice(0, 500);
   const force = searchParams.get('force') === '1';
   // `reload=1` is the picker's signal: re-read the saved lyrics and skip the cached provider answer.
   // `force=1` stays what the rejection path needs — bypass everything, saved lyrics included.
@@ -523,43 +359,38 @@ export async function GET(request) {
   const forced = String(searchParams.get('source') || '').trim().toLowerCase();
   const song = { title, artist, album, duration, id };
 
-  /*
-   * The panel's one request: the record this song is using and every record the same search
-   * returned. `reload=1` is the picker's signal (re-read the saved lyrics, skip the remembered
-   * provider answer) and `force=1` skips everything — both mean "look again", so neither joins a
-   * memory.
-   */
+  const metadata = lyricRequestMetadata({ title, artist, album, duration });
+  const wanted = { title: metadata.title, artist: metadata.artist, album: metadata.album, duration: metadata.duration };
+
+  /* the panel's one request: the record in use + every record found */
   if (wantsCandidates) {
-    if (!title && !id) return json({ ok: false, candidates: [], message: 'This song arrived without a title, so there is nothing to search for.', reason: 'missing-metadata' }, 400);
+    if (!title && !id) {
+      return json({ ok: false, candidates: [], message: 'This song arrived without a title, so there is nothing to search for.', reason: 'missing-metadata' }, 400);
+    }
     const fresh = reload || force;
     const [bundle, override] = await Promise.all([
-      lookupBundle({ song, title, artist, album, duration, exclude, needsList: true, skipCache: fresh, skipMemory: force }),
+      resolveBundle({ song, ...wanted, exclude, skipCache: fresh, skipMemory: force }),
       readLyricsOverride(song).catch(() => null),
     ]);
-    // The note written by POST /choose carries the record id, so the saved choice can be shown as
-    // selected in the list rather than as a stranger among the options.
-    const savedId = /record (\d+)/.exec(override?.note || '')?.[1] || '';
+    // The note written by POST /choose carries the source and record id, so a pinned record is
+    // shown as selected in the list rather than as a stranger among the options.
+    const savedMatch = /Chosen from (\S+) record (\S+)/.exec(override?.note || '');
+    const savedId = savedMatch ? `${savedMatch[1]}:${savedMatch[2]}` : '';
     const rows = (bundle.list || []).map((row) => ({ ...row, auto: row.id === bundle.autoId, saved: row.id === savedId }));
     const busy = bundle.reason === 'provider-error';
     return json({
-      ok: true, wanted: { id, title, artist, album, duration },
+      ok: true, wanted,
       autoId: bundle.autoId || '', savedId, current: override ? 'saved' : 'auto', savedAt: override?.updatedAt || null,
-      // A busy provider with records from before is still an answer: the list is served, the retry
-      // symbol is shown beside it, and an outage never empties the panel.
-      busy, stale: busy, cached: Boolean(bundle.cached), retryable: busy, retryAfter: bundle.failure?.retryAfter || 2,
-      candidates: rows, attempts: bundle.attempts || [],
-      message: busy ? 'Lyrics provider is busy.' : (bundle.reason ? (MESSAGES[bundle.reason] || '') : ''),
+      busy, stale: busy, cached: Boolean(bundle.cached), retryable: busy, retryAfter: 2,
+      candidates: rows, failures: bundle.failures || [], ms: bundle.ms || 0,
+      // The languages found, in the order the list is ranked by — the panel prints this.
+      languages: [...new Set(rows.map((row) => row.script).filter(Boolean))],
+      message: busy ? 'A lyrics source could not be reached.' : (bundle.reason ? (MESSAGES[bundle.reason] || '') : ''),
     });
   }
 
   /* the owner's own lyrics win before anything is asked of a provider */
   const override = (!force && (title || id)) ? await readLyricsOverride(song) : null;
-  const overrideRow = override ? {
-    id: 'user', ok: true, kind: override.syncedLyrics ? 'synced' : 'plain',
-    plainLyrics: override.plainLyrics || '', syncedLyrics: override.syncedLyrics || '', matched: null, ms: 0,
-    lines: lineCount(override.syncedLyrics || override.plainLyrics || ''),
-    preview: previewLines(override.syncedLyrics || override.plainLyrics || ''), reason: null,
-  } : null;
 
   /* pinned source: what the picker's choice applies */
   if (forced && forced !== 'auto') {
@@ -567,11 +398,11 @@ export async function GET(request) {
       return json({ lyrics: '', plainLyrics: '', syncedLyrics: '', instrumental: true, source: 'inst', applied: 'none' });
     }
     if (forced === 'user') {
-      if (!overrideRow) return json({ lyrics: '', plainLyrics: '', syncedLyrics: '', source: 'user', applied: 'none', message: 'No saved lyrics for this song yet.' });
+      if (!override) return json({ lyrics: '', plainLyrics: '', syncedLyrics: '', source: 'user', applied: 'none', message: 'No saved lyrics for this song yet.' });
       return json({
-        lyrics: overrideRow.plainLyrics || overrideRow.syncedLyrics, plainLyrics: overrideRow.plainLyrics,
-        syncedLyrics: overrideRow.syncedLyrics, instrumental: false, source: 'user',
-        applied: overrideRow.kind, matched: null, matchVersion: LYRICS_MATCH_VERSION,
+        lyrics: override.plainLyrics || override.syncedLyrics, plainLyrics: override.plainLyrics || '',
+        syncedLyrics: override.syncedLyrics || '', instrumental: false, source: 'user',
+        applied: override.syncedLyrics ? 'synced' : 'plain', matched: null, matchVersion: LYRICS_MATCH_VERSION,
       });
     }
     if (!isPickable(forced) || !sourceById(forced)?.group) {
@@ -579,33 +410,52 @@ export async function GET(request) {
     }
   }
 
-  /* default: owner's lyrics, then the persistent cache, then LRCLIB */
+  /* default: owner's lyrics, then the remembered answer, then every source */
   try {
-    if (overrideRow) {
+    if (override) {
       return json({
-        lyrics: overrideRow.plainLyrics || overrideRow.syncedLyrics, plainLyrics: overrideRow.plainLyrics,
-        syncedLyrics: overrideRow.syncedLyrics, instrumental: false, source: 'user',
-        sourceUrl: '', matched: { note: override.note || '', origin: override.origin, tier: 'user' },
+        lyrics: override.plainLyrics || override.syncedLyrics, plainLyrics: override.plainLyrics || '',
+        syncedLyrics: override.syncedLyrics || '', instrumental: false, source: 'user', sourceUrl: '',
+        words: undefined, wordTimed: false,
+        language: { script: detectScript(override.plainLyrics || override.syncedLyrics || ''), label: '', declared: '' },
+        matched: { note: override.note || '', origin: override.origin, tier: 'user' },
         matchVersion: LYRICS_MATCH_VERSION, cached: false,
       });
     }
-    // One lookup answers it all: memory, then the database, then the provider — with the matched
-    // record and the song's other records coming back together.
-    const bundle = await lookupBundle({ song, title, artist, album, duration, exclude, skipCache: force || reload, skipMemory: force });
-    if (bundle.result) return json({ ...bundle.result, cached: Boolean(bundle.cached) });
-    if (bundle.reason === 'provider-error') throw (bundle.failure || new ProviderFailure('Lyrics provider is busy.', 2));
+    const bundle = await resolveBundle({ song, ...wanted, exclude, skipCache: force || reload, skipMemory: force });
+    if (bundle.result) {
+      return json({
+        ...bundle.result,
+        cached: Boolean(bundle.cached),
+        // The rest of the lookup travels with the stage's answer so the panel does not ask twice.
+        others: (bundle.list || []).filter((row) => row.id !== bundle.autoId).slice(0, 12),
+      });
+    }
+    if (bundle.reason === 'provider-error') {
+      return NextResponse.json(
+        { lyrics: '', plainLyrics: '', syncedLyrics: '', source: 'error', message: 'No lyrics source could be reached.', retryable: true, retryAfter: 2 },
+        { status: 503, headers: { ...NO_STORE, 'Retry-After': '2' } },
+      );
+    }
     return json({
       lyrics: '', plainLyrics: '', syncedLyrics: '', source: 'none', reason: bundle.reason,
-      message: MESSAGES[bundle.reason] || 'No lyrics for this song.', tried: bundle.attempts,
+      message: MESSAGES[bundle.reason] || 'No lyrics for this song.', failures: bundle.failures || [],
       retryable: false, cached: Boolean(bundle.cached),
     });
   } catch (error) {
-    // A provider outage is a retryable outcome, never a "this song has no lyrics" verdict.
+    // A source outage is a retryable outcome, never a "this song has no lyrics" verdict.
     return NextResponse.json(
       { lyrics: '', plainLyrics: '', syncedLyrics: '', source: 'error',
-        message: error.message || 'Lyrics lookup failed', retryable: error.retryable !== false,
-        retryAfter: error.retryAfter || 2 },
-      { status: error.retryable === false ? 502 : 503, headers: { ...NO_STORE, 'Retry-After': String(error.retryAfter || 2) } },
+        message: error.message || 'Lyrics lookup failed', retryable: true, retryAfter: 2 },
+      { status: 503, headers: { ...NO_STORE, 'Retry-After': '2' } },
     );
   }
 }
+
+const MESSAGES = {
+  'missing-metadata': 'This song arrived without a title or artist, so there was nothing safe to look up.',
+  'not-in-catalogue': 'None of the lyrics sources has this song. Nothing is substituted — you can paste the lyrics for it.',
+  'language-mismatch': 'The only records found for this song were in another language or another edit, so none was shown.',
+  'provider-error': 'No lyrics source could be reached.',
+  'user-saved': '',
+};
