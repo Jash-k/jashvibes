@@ -1,0 +1,16 @@
+#!/bin/sh
+# Blocks a commit whose working tree has drifted from RELEASE-MANIFEST.json.
+# The manifest shipped with a stale release name and file count twice, so the
+# check runs before the commit instead of after it. Regenerate with:
+#   npm run manifest -- --release <name>
+#
+# Skipped for merge commits, and when nothing tracked by the manifest changed.
+git rev-parse -q --verify MERGE_HEAD >/dev/null && exit 0
+git diff --cached --name-only | grep -qE '^(app|components|lib|hooks|models|scripts|docs|public)/|^package\.json$|^proxy\.js$|^next\.config' || exit 0
+node scripts/make-manifest.cjs --check --staged >/tmp/jv-manifest-check.log 2>&1 || {
+  echo "pre-commit: RELEASE-MANIFEST.json does not match this commit."
+  sed -n '1,12p' /tmp/jv-manifest-check.log
+  echo "pre-commit: run  npm run manifest -- --release <name>  and stage RELEASE-MANIFEST.json."
+  exit 1
+}
+exit 0

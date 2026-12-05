@@ -72,7 +72,26 @@ const manifest = {
 
 if (check) {
   const drift = [];
-  const before = previous.files || {};
+  // Two ways to check that are not "the file on disk" (which the check has just
+  // read, so it always matches):
+  //   --baseline <rev>  compare with the manifest at that revision — the real delta
+  //                     between what shipped and this tree.
+  //   --staged          compare with the manifest staged for the next commit. This is
+  //                     what the pre-commit hook needs: a commit that includes a
+  //                     regenerated manifest passes, one that forgot it does not.
+  const baselineIndex = args.indexOf('--baseline');
+  const baselineRef = baselineIndex >= 0 ? args[baselineIndex + 1] : null;
+  const staged = args.includes('--staged');
+  let before = previous.files || {};
+  if (baselineRef || staged) {
+    const { execFileSync } = require('node:child_process');
+    const spec = staged ? ':RELEASE-MANIFEST.json' : `${baselineRef}:RELEASE-MANIFEST.json`;
+    try {
+      before = JSON.parse(execFileSync('git', ['show', spec], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).files || {};
+    } catch {
+      before = {}; // no manifest in that spot yet: everything is new
+    }
+  }
   for (const key of Object.keys(entry)) if (!before[key] || before[key].sha256 !== entry[key].sha256) drift.push(`+ ${key}`);
   for (const key of Object.keys(before)) if (!entry[key]) drift.push(`- ${key}`);
   if (drift.length) {

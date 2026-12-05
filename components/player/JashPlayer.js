@@ -1300,16 +1300,27 @@ export function JashPlayer(props) {
             itself says what is playing — the page's own heading is off-screen in
             fullscreen, and a bare row of icons never did. */}
         <div className="jvp-deck">
-          <div className="mb-1 flex items-end justify-between gap-4">
-            <div className="min-w-0">
-              <p className="jvp-film">{display.title || title || 'Untitled'}</p>
-              <p className="jvp-meta">{deckMeta}</p>
-            </div>
+          {/* One head line: what is playing, and how far in. The runtime left the
+              control row so that row has room for real touch targets. */}
+          <div className="jvp-deck-head">
+            <p className="jvp-film">{display.title || title || 'Untitled'}</p>
+            {timeLabel ? (
+              <p
+                data-dvp="runtime"
+                title={`${timeLabel.short} of ${fmtTime(timeLabel.total)}`}
+                className="jvp-runtime"
+              >
+                <span className="sr-only">Playback time </span>
+                {timeLabel.short}
+                <span className="jvp-runtime-total"> / {fmtTime(timeLabel.total)}</span>
+                <span className="sr-only"> of {fmtTime(timeLabel.total)}</span>
+              </p>
+            ) : null}
           </div>
         {canSeek ? (
           <div
             ref={trackRef}
-            className="group/track relative -my-1 cursor-pointer touch-none select-none py-2.5"
+            className={`jvp-track group/track relative cursor-pointer touch-none select-none${scrubValue !== null ? ' is-scrubbing' : ''}`}
             title={engine.seekRefused ? 'The browser cannot jump ahead in this file: you can scrub within what has downloaded' : undefined}
             onPointerDown={onTrackDown}
             onPointerMove={onTrackMove}
@@ -1319,23 +1330,25 @@ export function JashPlayer(props) {
             onMouseMove={onTrackHover}
             onMouseLeave={() => setPreview(null)}
           >
-            <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-all group-hover/track:h-1.5">
-              <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${bufferedRatio * 100}%` }} />
-              <div className="absolute inset-y-0 left-0 rounded-full jvp-track-fill" style={{ width: `${playedRatio * 100}%` }} />
-              {abLoop.a != null && win && winLength > 0 ? (
-                <div
-                  className="absolute inset-y-0 bg-emerald-400/45"
-                  style={{
-                    left: `${((abLoop.a - win.start) / winLength) * 100}%`,
-                    width: `${(((abLoop.b ?? Number(time)) - abLoop.a) / winLength) * 100}%`,
-                  }}
-                />
-              ) : null}
+            {/* The rail is a hairline; the target is 20 px. A 16:9 frame on a
+                390 px phone is ~200 px tall, so a permanent fat bar is not an
+                option — the height appears under the thumb instead. */}
+            <div className="jvp-track-hit">
+              <div className="jvp-track-rail">
+                <div className="jvp-track-buffer" style={{ width: `${bufferedRatio * 100}%` }} />
+                {abLoop.a != null && win && winLength > 0 ? (
+                  <div
+                    className="jvp-track-loop"
+                    style={{
+                      left: `${((abLoop.a - win.start) / winLength) * 100}%`,
+                      width: `${(((abLoop.b ?? Number(time)) - abLoop.a) / winLength) * 100}%`,
+                    }}
+                  />
+                ) : null}
+                <div className="jvp-track-fill" style={{ width: `${playedRatio * 100}%` }} />
+              </div>
+              <div className="jvp-thumb" style={{ left: `${playedRatio * 100}%` }} />
             </div>
-            <div
-              className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 jvp-thumb-glow transition-opacity group-hover/track:opacity-100"
-              style={{ left: `${playedRatio * 100}%` }}
-            />
             <ScrubPreview preview={preview} poster={display.poster || poster} seconds={preview ? { time: preview.time } : null} />
             {engine.seekRefused ? (
               <p className="pointer-events-none absolute -top-3 right-0 rounded-full bg-black/70 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-200/85">
@@ -1345,7 +1358,7 @@ export function JashPlayer(props) {
           </div>
         ) : null}
 
-        <div className="mt-0.5 flex items-center gap-0.5 sm:gap-1">
+        <div className="jvp-transport">
           <button
             type="button"
             data-jash-command="togglePlay"
@@ -1364,7 +1377,7 @@ export function JashPlayer(props) {
                 onClick={() => runCommand('seekBack')}
                 aria-label="Back 10 seconds"
                 title="Back 10s (arrowleft)"
-                className="hidden h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 active:scale-95 sm:grid"
+                className="jvp-icon-btn"
               >
                 <Icon d={PATHS.back10} className="h-[17px] w-[17px]" />
               </button>
@@ -1374,7 +1387,7 @@ export function JashPlayer(props) {
                 onClick={() => runCommand('seekForward')}
                 aria-label="Forward 10 seconds"
                 title="Forward 10s (arrowright)"
-                className="hidden h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 active:scale-95 sm:grid"
+                className="jvp-icon-btn"
               >
                 <Icon d={PATHS.fwd10} className="h-[17px] w-[17px]" />
               </button>
@@ -1384,29 +1397,13 @@ export function JashPlayer(props) {
             </>
           ) : null}
 
-          {/* Runtime readout. Phones show the elapsed number, the full
-              "current / total" pair arrives at the sm breakpoint, and a live or
-              unknown-length source renders nothing instead of a placeholder. */}
-          {timeLabel ? (
-            <p
-              data-dvp="runtime"
-              title={`${timeLabel.short} of ${fmtTime(timeLabel.total)}`}
-              className="ml-1 shrink-0 select-none whitespace-nowrap pl-1 text-[11.5px] font-bold tabular-nums text-white/80"
-            >
-              <span className="sr-only">Playback time </span>
-              {timeLabel.short}
-              <span className="hidden text-white/40 sm:inline"> / {fmtTime(timeLabel.total)}</span>
-              <span className="sr-only"> of {fmtTime(timeLabel.total)}</span>
-            </p>
-          ) : null}
-
           <div className="group/vol hidden items-center sm:flex">
             <button
               type="button"
               data-jash-command="mute"
               onClick={() => runCommand('mute')}
               aria-label={videoEl?.muted ? 'Unmute' : 'Mute'}
-              className="grid h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10"
+              className="jvp-icon-btn"
             >
               <Icon d={videoEl?.muted || (Number(videoEl?.volume) || 0) === 0 ? PATHS.mute : PATHS.vol} className="h-[17px] w-[17px]" />
             </button>
@@ -1419,7 +1416,7 @@ export function JashPlayer(props) {
               aria-label="Volume"
               value={Number(videoEl?.volume ?? prefs.volume)}
               onChange={(event) => engine.setVolume(Number(event.target.value))}
-              className="h-8 w-0 cursor-pointer opacity-0 transition-all accent-[#a893ff] group-hover/vol:w-20 group-hover/vol:opacity-100"
+              className="jvp-vol group-hover/vol:w-20 group-hover/vol:opacity-100"
             />
           </div>
 
@@ -1439,7 +1436,7 @@ export function JashPlayer(props) {
               aria-haspopup="dialog"
               aria-expanded={menu === 'quality'}
               aria-label={`Playback settings: quality ${qualityLabel}`}
-              className="grid h-8 min-w-[2.5rem] place-items-center rounded-full border border-white/15 px-2 text-[10.5px] font-black text-white transition hover:border-[#a893ff]/50 hover:text-[#cfc4ff]"
+              className="jvp-pill-btn"
             >
               {/* One control, one panel. Quality and source used to be two
                   dropdowns wearing two labels; the panel below holds both. */}
@@ -1455,7 +1452,7 @@ export function JashPlayer(props) {
               aria-haspopup="dialog"
               aria-expanded={menu === 'aspect'}
               aria-label={`Aspect ratio: ${aspectLabel(aspectMode)}`}
-              className="grid h-8 min-w-[2.8rem] place-items-center rounded-full border border-white/15 px-2 text-[10.5px] font-black text-white transition hover:border-[#a893ff]/50 hover:text-[#cfc4ff]"
+              className="jvp-pill-btn jvp-pill-btn-wide"
             >
               {aspectLabel(aspectMode)}
             </button>
@@ -1468,7 +1465,7 @@ export function JashPlayer(props) {
                 aria-label={subtitleOn ? 'Subtitles on' : 'Subtitles off'}
                 aria-pressed={subtitleOn}
                 title="Subtitles (C)"
-                className={`grid h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 ${subtitleOn ? 'bg-white/15 text-[#cfc4ff]' : ''}`}
+                className={`jvp-icon-btn${subtitleOn ? ' is-on' : ''}`}
               >
                 <span className="text-[10px] font-black tracking-wide">CC</span>
               </button>
@@ -1482,7 +1479,7 @@ export function JashPlayer(props) {
                 aria-label={pipActive ? 'Exit picture in picture' : 'Picture in picture'}
                 aria-pressed={pipActive}
                 title="Picture in picture (P)"
-                className={`grid h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 active:scale-95 ${pipActive ? 'bg-white/15 text-[#cfc4ff]' : ''}`}
+                className={`jvp-icon-btn${pipActive ? ' is-on' : ''}`}
               >
                 <Icon d={PATHS.pip} className="h-[17px] w-[17px]" />
               </button>
@@ -1494,7 +1491,7 @@ export function JashPlayer(props) {
                 data-jash-command="toggleFullscreen"
                 onClick={() => toggleFullscreen(props.fullscreenTargetRef?.current || wrapRef.current)}
                 aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                className="grid h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 active:scale-95"
+                className="jvp-icon-btn"
               >
                 <Icon d={isFullscreen ? PATHS.fsExit : PATHS.fs} className="h-[17px] w-[17px]" />
               </button>
@@ -1507,7 +1504,7 @@ export function JashPlayer(props) {
                 aria-label="Channels"
                 aria-pressed={browserOpen}
                 title="Channels (G)"
-                className={`grid h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 active:scale-95 ${browserOpen ? 'bg-white/10' : ''}`}
+                className={`jvp-icon-btn${browserOpen ? ' is-on' : ''}`}
               >
                 <Icon d={PATHS.grid} className="h-5 w-5" />
               </button>

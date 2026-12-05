@@ -1,9 +1,10 @@
 # Player runtime readout
 
-The transport row shows how far into the film you are and how long it runs:
-`12:34 / 1:45:00`. It sits after the seek buttons (next to Play on phones) and
-before the volume group — the slot the readout occupied before it was dropped
-for width. The scrub tooltip still gives the precise hover time.
+The deck's head line shows what is playing and how far in: the title on the
+left, `12:34 / 1:45:00` on the right. It moved out of the transport row in the
+glass-deck pass so that row is nothing but touch targets. The scrub tooltip
+still gives the precise hover time, and on a phone only the elapsed number is
+printed (the total is one tap away in the scrub bubble).
 
 ## Rules
 - Total runtime is the media element's own `duration`, never the seek window:
@@ -31,7 +32,9 @@ interaction, and it never touches playback, seeking, sources or resume state.
 - `lib/player/labels.js` — `runtimeTotal()` and `playbackTimeLabel()` (pure,
   shared, testable; `fmtTime` unchanged).
 - `components/player/JashPlayer.js` — reads `duration` from the playback engine
-  and renders the readout in the deck row and in the compact preview row.
+  and renders the readout in the deck head (`data-dvp="runtime"`,
+  `.jvp-runtime`) and in the compact preview row. The head line is hidden
+  below 640 px unless the frame is fullscreen.
 
 ## Verification
 `node scripts/test-player-runtime.cjs` covers suppression for live/unknown

@@ -19,7 +19,14 @@ const fs=require('fs'),assert=require('assert/strict');
  assert.ok(js.includes("import { fmtTime, playbackTimeLabel, warnForSource }"));
  assert.ok(js.includes("time, duration, model"));
  assert.ok(js.includes('data-dvp="runtime"'));
- assert.ok(js.includes('hidden text-white/40 sm:inline'),'phone form hides the total');
+ // Glass deck: the runtime moved out of the transport into the deck head, so it sits on
+ // the title's line; on a phone only the elapsed number is printed.
+ assert.ok(js.includes('className="jvp-runtime"'),'runtime readout lives on the deck head line');
+ assert.ok(js.includes('className="jvp-runtime-total"'),'the total is a separately styled span');
+ assert.ok(js.includes('className={`jvp-track group/track relative cursor-pointer touch-none select-none'),'scrub rail keeps the group/track hover contract');
+ assert.ok(js.includes('className="jvp-track-hit"'),'the scrub rail is a hairline inside a 22px hit area');
+ assert.ok(js.includes('data-jash-command="seekBack"'),'the -10s button survives');
+ assert.ok(!js.includes('hidden h-8 w-8 place-items-center rounded-full text-white transition hover:bg-white/10 sm:grid'),'skip buttons are no longer hidden on phones');
  assert.ok(js.includes('playbackPolicy?.ambient !== false'),'ambient gate must honor the live playback policy opt-out (whole-page blur bug)');
  // /live shell: TV Mode is gone, the mid-height circular zap buttons are gone,
  // but the white TopBar chevrons + keyboard zap (onPrev/onNext) must survive.

@@ -2635,26 +2635,34 @@ html.day-mode .jv-vault-page {
    a 44px control row and 8rem of reserved timestamp — a slab across the bottom of the
    film. It is now a single bar: same controls, same order, roughly two thirds the
    height, and the padding is what shrank, not the touch targets. */
+/* Glass. It was an opaque panel with a 52 px shadow — a second window laid over
+   the film, which also kept the picture from ever showing a corner. It is now a
+   translucent sheet the picture reads through, a hairline of frost at the top and
+   a soft scrim underneath so white type still has contrast on a bright frame. */
 .jvp-deck {
   position: relative;
   border-radius: 16px 16px 0 0;
-  border-top: 1px solid rgba(168, 147, 255, 0.3);
-  background: linear-gradient(180deg, var(--jvp-surface), rgba(8, 5, 16, 0.98));
-  box-shadow: 0 -18px 52px rgba(0, 0, 0, 0.68), 0 -1px 24px rgba(168, 147, 255, 0.12);
-  padding: 0.42rem 0.55rem 0.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.13);
+  background: linear-gradient(180deg, rgba(16, 12, 28, 0.62), rgba(9, 6, 18, 0.86));
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05) inset, 0 -24px 64px rgba(0, 0, 0, 0.55);
+  padding: 0.42rem 0.6rem 0.4rem;
+}
+/* A browser without backdrop-filter gets opacity back instead of blur. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .jvp-deck { background: linear-gradient(180deg, rgba(12, 9, 22, 0.95), rgba(8, 5, 16, 0.98)); }
 }
 @media (min-width: 640px) {
-  .jvp-deck { padding: 0.85rem 1.125rem 0.55rem; }
+  .jvp-deck { padding: 0.5rem 0.85rem 0.55rem; border-radius: 18px 18px 0 0; }
 }
+/* Phone deck: the frame is ~200 px tall, so nothing is reserved that is not
+   read at arm's length. Title and clock share one line, the scrub rail is a
+   hairline, and the transport is a single 44 px row of touch targets. */
 @media (max-width: 639px) {
-  /* A 16:9 frame on a 390 px phone is ~192 px tall. The deck has to stay a
-     minority of it, so on small screens the identity line is one row — the
-     title — and the meta line, which repeats it in smaller type, is dropped. */
-  .jvp-meta { display: none; }
-  .jvp-film { font-size: 0.94rem; }
+  .jvp-deck { padding: 0.4rem 0.5rem 0.3rem; }
   .jvp-orb { width: 2.5rem; height: 2.5rem; }
   .jvp-orb svg { width: 1.05rem; height: 1.05rem; }
-  .jvp-deck { padding: 0.5rem 0.55rem 0.35rem; }
 }
 /* Fullscreen keeps the deck but squares it off and pins it to the frame edges. */
 [data-dvp="root"].jvp-fullscreen .jvp-deck {
@@ -2690,6 +2698,159 @@ html.day-mode .jv-vault-page {
   white-space: nowrap;
 }
 
+/* ── the glass deck's parts ── */
+.jvp-deck-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.jvp-deck-head .jvp-film { min-width: 0; }
+.jvp-runtime {
+  margin: 0;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: nowrap;
+}
+.jvp-runtime-total { color: rgba(255, 255, 255, 0.4); }
+@media (max-width: 639px) {
+  .jvp-runtime-total { display: none; }
+  .jvp-film { font-size: 0.82rem; }
+  /* The page heading sits right above the frame on a phone, so the deck's own
+     title line is the same words twice — and on a 200 px frame it costs a
+     fifth of the picture. It stays in fullscreen, where nothing else says what
+     is playing. */
+  [data-dvp="root"]:not(.jvp-fullscreen) .jvp-deck-head { display: none; }
+  [data-dvp="root"]:not(.jvp-fullscreen) .jvp-runtime { display: none; }
+}
+
+/* The scrub line: a hairline rail in a 22 px hit area. The height and the thumb
+   appear under the pointer or the thumb, never permanently — on a phone the
+   frame has no room for a 6 px bar. */
+.jvp-track { margin: -0.1rem 0 0; }
+.jvp-track-hit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+.jvp-track-rail {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: height 160ms var(--jvp-ease);
+}
+.jvp-track-buffer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.26);
+}
+.jvp-track-loop {
+  position: absolute;
+  inset-block: 0;
+  background: rgba(52, 211, 153, 0.45);
+}
+.jvp-track .jvp-track-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+}
+.jvp-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: #fff;
+  transform: translateY(-50%) scale(0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--jvp-ease), transform 160ms var(--jvp-ease);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 14px var(--jvp-glow);
+}
+.jvp-track:hover .jvp-track-rail,
+.jvp-track.is-scrubbing .jvp-track-rail { height: 5px; }
+.jvp-track:hover .jvp-thumb,
+.jvp-track.is-scrubbing .jvp-thumb { opacity: 1; transform: translateY(-50%) scale(1); }
+/* Touch has no hover: the 22 px hit area is what makes the hairline usable. */
+@media (hover: none) {
+  .jvp-track .jvp-track-rail { height: 4px; }
+  .jvp-track.is-scrubbing .jvp-track-rail { height: 6px; }
+}
+
+/* ── the transport row: one height, one rhythm, every button a target ── */
+.jvp-transport {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-top: 0.1rem;
+}
+@media (min-width: 640px) { .jvp-transport { gap: 0.375rem; } }
+.jvp-icon-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: #fff;
+  transition: background 150ms var(--jvp-ease), color 150ms var(--jvp-ease), transform 120ms var(--jvp-ease);
+}
+.jvp-icon-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.jvp-icon-btn:active { transform: scale(0.92); }
+.jvp-icon-btn.is-on {
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--jvp-accent-soft);
+  box-shadow: 0 0 0 1px rgba(168, 147, 255, 0.35) inset;
+}
+.jvp-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 2.1rem;
+  min-width: 2.5rem;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #fff;
+  transition: background 150ms var(--jvp-ease), border-color 150ms var(--jvp-ease), color 150ms var(--jvp-ease);
+}
+.jvp-pill-btn:hover {
+  border-color: rgba(168, 147, 255, 0.55);
+  background: rgba(168, 147, 255, 0.18);
+  color: #fff;
+}
+.jvp-pill-btn-wide { min-width: 2.8rem; }
+.jvp-vol {
+  height: 2rem;
+  width: 0;
+  cursor: pointer;
+  opacity: 0;
+  accent-color: var(--jvp-accent);
+  transition: width 180ms var(--jvp-ease), opacity 180ms var(--jvp-ease);
+}
+/* Phones: 40 px targets and no dead space. The volume slider is desktop's
+   business — the phone's volume is the hardware key. */
+@media (max-width: 639px) {
+  .jvp-icon-btn { width: 2.5rem; height: 2.5rem; }
+  .jvp-pill-btn { height: 2.5rem; min-width: 2.6rem; padding: 0 0.5rem; }
+}
+
 /* The play orb: the deck's one loud element. */
 .jvp-orb {
   display: grid;
@@ -2703,7 +2864,12 @@ html.day-mode .jv-vault-page {
   transition: transform 170ms var(--jvp-ease), box-shadow 170ms var(--jvp-ease);
 }
 .jvp-orb:hover { transform: scale(1.06); box-shadow: 0 0 0 5px rgba(168, 147, 255, 0.22), 0 10px 28px var(--jvp-glow); }
-.jvp-orb-sm { width: 2.05rem; height: 2.05rem; }
+.jvp-orb-sm { width: 2.25rem; height: 2.25rem; }
+/* Phones: the orb is the row's anchor, so it is never smaller than the icon
+   buttons beside it (2.5rem), and it is the same height as the transport. */
+@media (max-width: 639px) {
+  .jvp-orb-sm { width: 2.5rem; height: 2.5rem; }
+}
 
 /* Fullscreen idle: nothing at all. A 3px progress hairline used to live here, pinned
    to the bottom edge of the picture. Removed on request — while a film plays, the

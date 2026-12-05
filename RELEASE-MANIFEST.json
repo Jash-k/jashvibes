@@ -1,6 +1,6 @@
 {
   "version": "11.0.0",
-  "release": "loading-and-switching-with-new-music",
+  "release": "player-glass-deck",
   "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
   "verifiedOn": "2026-12-05",
   "verification": {
@@ -27,6 +27,10 @@
     ".env.example": {
       "bytes": 12173,
       "sha256": "fe52687df8fbf417863f0c6ec74256a5f005f998f87490d3d9fe868c8336a7c1"
+    },
+    ".githooks/pre-commit": {
+      "bytes": 881,
+      "sha256": "f0e90fead3379ef44d162c5b5638c9280335c4368f2d506ff93b6833238dcdf7"
     },
     ".gitignore": {
       "bytes": 395,
@@ -377,8 +381,8 @@
       "sha256": "fac83046ecd4144267e5804122aa218b5a09aecad5b0c77dea9eb0cd45de6190"
     },
     "app/globals.css": {
-      "bytes": 131116,
-      "sha256": "5d2ed243327dd8f3d90c12cd82fd1b307d8cf390065889dad76688fea77555bb"
+      "bytes": 136523,
+      "sha256": "626cb3fe3e820d32ac764682a07cf6897fc3561273613a14ebe27441f1045f86"
     },
     "app/layout.js": {
       "bytes": 2154,
@@ -449,8 +453,8 @@
       "sha256": "a7666b006db981319d44b776e7cd7f2cc6ac70268f69b8a2b5d6e8c3a748a560"
     },
     "CHANGELOG.md": {
-      "bytes": 48872,
-      "sha256": "3e1029c0878fad455d16191898e5241dd802f51dfe4d3f381d5a3c008e556520"
+      "bytes": 50488,
+      "sha256": "5aa56cbfec3a072c12592bf4fcb90d560166f7fc567a45d5d18a7900354ccebb"
     },
     "components/admin/admin.css": {
       "bytes": 23182,
@@ -649,8 +653,8 @@
       "sha256": "e807ac8d4707ae46e4068f5542ebcf25fd6068a94676db3871fa8dee82d6716e"
     },
     "components/player/JashPlayer.js": {
-      "bytes": 67477,
-      "sha256": "01a3fc421b9e0773f4d756d60e61a44a0df83887040b9eba13f376c70a165473"
+      "bytes": 66112,
+      "sha256": "37a1cda65d805d6a40d1aedba086c2727b5a46fac20c6f4ef16c4ced5ec84ba4"
     },
     "components/player/JashPlayerLazy.js": {
       "bytes": 1580,
@@ -805,8 +809,8 @@
       "sha256": "a1e8938f439f7aa78073a13e6c3712670beec1e5d7f8d99c2a73255e81ac2a65"
     },
     "docs/player-runtime.md": {
-      "bytes": 2365,
-      "sha256": "55fe9e9fb2fd78abf69ce67522a9d3288819bdfa77a3bcee2e555d39f07b6dcb"
+      "bytes": 2544,
+      "sha256": "05adb1ff8e8a170671690eb5df8c02dce3da0e6a690851c3989ce102643b9350"
     },
     "docs/private-vault-data.md": {
       "bytes": 6112,
@@ -1473,8 +1477,8 @@
       "sha256": "4adacb7d94a9a9c4e23b1ea9c8b8a6f6746974086a946f4067785fe3065096f4"
     },
     "scripts/make-manifest.cjs": {
-      "bytes": 3886,
-      "sha256": "e56be29116ae93606836d74befb155b3b9f0e619f9c7e0c7dc013ba6088dfeac"
+      "bytes": 4993,
+      "sha256": "b39d16f1f130e4a5c6d7869a18e969a274c7fab13cc771148d13aded980cf70d"
     },
     "scripts/start.cjs": {
       "bytes": 1790,
@@ -1549,8 +1553,8 @@
       "sha256": "97e787c90b42db3c023a02b025d2c23769fa84116d0cdfa67670dce1ea23577e"
     },
     "scripts/test-player-runtime.cjs": {
-      "bytes": 6285,
-      "sha256": "0b7b62fd531bdc66c7a9b68bcffb27ec84869887246cb7a61fe2ac1e7eccd469"
+      "bytes": 7072,
+      "sha256": "74574cfde172c32e6d391668a7445a2c94a554480b4e0ef26844df589b14198c"
     },
     "scripts/test-public-stremio-off.mjs": {
       "bytes": 1843,

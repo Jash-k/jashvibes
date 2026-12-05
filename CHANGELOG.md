@@ -1,3 +1,27 @@
+## Player UI: the Glass Deck (2026-12-05)
+
+On the owner's pick of the "Glass Deck" direction for `/watch` and `/live`:
+a modern, translucent deck that works the same with a mouse and a thumb.
+
+- **Glass, not a slab.** The deck was an opaque panel with a 52 px shadow in its own
+  rounded box — a second window over the film, and the picture above it always stopped
+  at the same line. It is now a translucent sheet (`backdrop-filter` blur + saturate,
+  with an opaque fallback for browsers without it), a hairline of frost at the top and
+  a soft scrim under it, so the frame reads through the controls.
+- **One head line.** Title on the left, `12:34 / 1:45:00` on the right. The runtime left
+  the transport row, which is now nothing but targets. On a phone the head line is
+  hidden unless the frame is fullscreen — the page heading right above the frame already
+  says the title, and on a 200 px frame the line cost a fifth of the picture.
+- **The scrub rail is a hairline in a 22 px hit area.** It thickens to 5 px and grows a
+  glowing thumb under the pointer, or during a drag, and stays 4–6 px on touch. The hover
+  bubble and the A-B loop band are unchanged.
+- **Every button is the same height.** `-10/+10` were hidden on phones; they are now
+  shown everywhere, and the transport is one row of 40 px targets (36 px on desktop) with
+  the volume slider expanding on hover and the quality/aspect/CC/PiP/fullscreen controls
+  sharing one pill shape with a lit on-state.
+- Docs: `docs/player-runtime.md` (the runtime moved to the head line). No playback,
+  source, resume or recovery behaviour changed.
+
 ## Lightning section switches + Music "New" like JioSaavn (2026-12-05)
 
 On the owner's request: *"switching between sections lightning speed"*, *"Music: new albums and new tracks
