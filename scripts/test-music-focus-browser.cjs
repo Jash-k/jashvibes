@@ -13,12 +13,23 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
       const album = { id: 'album1', title: 'Fixture album', type: 'album' };
       await page.route('**/api/**', route => {
         const path = new URL(route.request().url()).pathname;
-        const data = path === '/api/auth' ? { success: true } : path === '/api/music/home' ? { sections: [], releases: { albums: [album], tracks: [] } } : path === '/api/music/albums' ? { items: [album] } : { items: [], channels: [] };
+        const data = path === '/api/auth' ? { success: true } : path === '/api/music/home' ? { sections: [], releases: { albums: [album], tracks: [] } } : path === '/api/music/albums' ? { items: [album] } : path === '/api/music/new' ? { albums: [album], tracks: [], source: 'jiosaavn' } : { items: [], channels: [] };
         return route.fulfill({ json: data });
       });
+      // Focus is asked for, never assumed: "Return to player" closes the Library sheet and
+      // leaves the two-column player. The glyph opens focus on desktop; a phone has no glyph
+      // and opens it with the Lyrics mode button.
+      const enterFocus = async () => {
+        if (await page.locator('.mc-app.is-focus').count()) return;
+        if (await page.evaluate(() => innerWidth <= 1023)) await page.getByRole('button', { name: 'Lyrics', exact: true }).click();
+        else await page.getByRole('button', { name: 'Expand lyrics', exact: true }).click();
+        await page.locator('.mc-app.is-focus').waitFor();
+      };
       await page.goto(base + '/music');
       await page.locator('.mc-app.is-library-open .mc-library').waitFor();
       await page.locator('.mc-library').getByRole('button', {name:'Return to player', exact:true}).click();
+      await page.locator('.mc-app:not(.is-library-open)').waitFor();
+      await enterFocus();
       await page.locator('.mc-app.is-focus:not(.is-library-open) .mc-lyrics').waitFor();
       assert.equal(await page.locator('.mc-library').isVisible(), false);
       assert.equal(await page.evaluate(() => Boolean(document.fullscreenElement)), false, 'in-app focus, not a browser fullscreen request');
@@ -31,6 +42,8 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
         await page.getByRole('button', { name: 'Open Library', exact: true }).click();
         await page.locator('.mc-app.is-library-open').waitFor();
         await page.locator('.mc-library').getByRole('button', { name: 'Return to player', exact: true }).click();
+        await page.locator('.mc-app:not(.is-library-open)').waitFor();
+        await enterFocus();
         await page.locator('.mc-app.is-focus:not(.is-library-open) .mc-lyrics').waitFor();
       } else {
         await page.getByRole('button', { name: 'Exit lyrics focus', exact: true }).click();
@@ -41,6 +54,8 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
       await page.getByRole('button', { name: 'Open Library', exact: true }).click();
       await page.getByRole('button', { name: 'Open Fixture album', exact: true }).waitFor();
       await page.locator('.mc-library').getByRole('button', { name: 'Return to player', exact: true }).click();
+      await page.locator('.mc-app:not(.is-library-open)').waitFor();
+      await enterFocus();
       await page.locator('.mc-app.is-focus:not(.is-library-open)').waitFor();
       await page.goBack();
       await page.locator('.mc-app.is-library-open').waitFor();
@@ -66,8 +81,10 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
       await page.waitForFunction(expected => document.querySelector('.mc-player').inert === expected, width > 900);
       await page.getByRole('button', { name: 'Open Fixture album', exact: true }).waitFor();
       await page.locator('.mc-library').getByRole('button', { name: 'Return to player', exact: true }).click();
-      await page.locator('.mc-app.is-focus:not(.is-library-open)').waitFor();
+      await page.locator('.mc-app:not(.is-library-open)').waitFor();
       assert.equal(await page.locator('.mc-player').evaluate(el => el.inert), false);
+      await enterFocus();
+      await page.locator('.mc-app.is-focus:not(.is-library-open)').waitFor();
       assert.deepEqual(errors, []);
       console.log(`PASS ${width}px: Library-first, mobile text exit/no expand icon, desktop expand, Library, artwork, history, responsive sizing.`);
       await context.close();

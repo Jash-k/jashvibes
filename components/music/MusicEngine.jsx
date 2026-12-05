@@ -6,9 +6,10 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useAudioPlayback } from '@/hooks/useAudioPlayback';
 import { MEDIA_FOCUS_EVENT, claimMediaFocus, hasMediaFocus } from '@/lib/player/mediaFocus';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
+import { takeWarm } from '@/lib/sectionWarm';
 import {
   artistChipsFromTrack,
   chooseBestQuality,
@@ -37,6 +38,10 @@ const VOLUME_KEY = 'jash_music_volume';
 const MUTED_KEY = 'jash_music_muted';
 const LYRIC_WINDOW = 7;
 
+// The library is restored before the first paint, so a switch into Music shows the library
+// rather than a loading state. On the server there is nothing to restore.
+const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 
 
 function useMusicController(enabled) {
@@ -51,6 +56,10 @@ function useMusicController(enabled) {
   useEffect(() => () => Object.values(facetRequests.current).forEach((request) => request.abort()), []);
   const [trending, setTrending] = useState({ status: 'idle', items: [], error: '' });
   const [fresh, setFresh] = useState({ status: 'idle', tracks: [], albums: [], error: '' });
+  // What is on screen right now, so a reload knows whether it is a refresh or the first load.
+  const trendingRef = useRef(trending), freshRef = useRef(fresh);
+  useEffect(() => { trendingRef.current = trending; }, [trending]);
+  useEffect(() => { freshRef.current = fresh; }, [fresh]);
   const [lyricAutoScroll, setLyricAutoScroll] = useState(true);
   // Wired in the Lyric Lounge's Focus toggle: dims every line but the one being sung.
   const [lyricBlur, setLyricBlur] = useState(false);
@@ -145,11 +154,13 @@ function useMusicController(enabled) {
   const loadHome = useCallback(async () => {
     homeRequest.current?.abort();
     const controller = new AbortController(); homeRequest.current = controller;
+    // With a library already on screen this is a refresh, not the section arriving.
+    const background = homeReady.current;
     try {
-      if (!homeReady.current) setStatus('loading');
+      if (!background) setStatus('loading');
       setError('');
       setHomeWarning('');
-      const response = await fetch('/api/music/home', { cache: 'no-store', signal:controller.signal });
+      const response = await (takeWarm('/api/music/home') || fetch('/api/music/home', { cache: 'no-store', signal: controller.signal, background }));
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) throw new Error('Music API returned a non-JSON response. The host may still be waking up.');
       const data = await response.json();
@@ -166,7 +177,7 @@ function useMusicController(enabled) {
     }
   }, []);
 
-  useEffect(() => {
+  useRestoreEffect(() => {
     if (!enabled) return;
     if (initialized.current) { if (Date.now() - lastHomeRead.current > 60000) loadHome(); return; }
     initialized.current = true;
@@ -193,6 +204,10 @@ function useMusicController(enabled) {
       setShowLyrics(Boolean(cached.showLyrics));
       setTrending(cached.trending || { status: 'idle', items: [], error: '' });
       setFresh(cached.fresh || { status: 'idle', tracks: [], albums: [], error: '' });
+      // The Library mounts in this same commit and asks for its tab before the effects that
+      // sync these refs have run: set them here so that ask is recognised as a refresh.
+      trendingRef.current = cached.trending || { status: 'idle', items: [], error: '' };
+      freshRef.current = cached.fresh || { status: 'idle', tracks: [], albums: [], error: '' };
       setHomeWarning(cached.homeWarning || cached.home?.warning || cached.home?.warnings?.[0] || '');
       setStatus('ready');
       restoreScroll(MUSIC_CACHE_KEY);
@@ -717,13 +732,15 @@ function useMusicController(enabled) {
       setFacet(value);
       setFacets((previous) => ({ ...previous, [id]: value }));
     };
-    publish({ id, status: 'loading', items: facetsRef.current[id]?.items || [], error: '' });
+    const shown = facetsRef.current[id]?.items || [];
+    publish({ id, status: 'loading', items: shown, error: '' });
     const url = id === 'playlists'
       ? '/api/music/playlists'
       : `/api/music/${id}?q=${encodeURIComponent(String(searchTerm || '').trim() || 'Tamil')}&limit=48`;
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
-      const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+      // Behind a list that is already on screen this is a refresh, not the tab arriving.
+      const response = await (takeWarm(url) || fetch(url, { signal: controller.signal, cache: 'no-store', background: Boolean(shown.length) }));
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || `${id} lookup failed`);
       const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
@@ -738,31 +755,39 @@ function useMusicController(enabled) {
   }, []);
 
   const loadTrending = useCallback(async () => {
+    const background = Boolean(trendingRef.current.items?.length);
     setTrending((current) => ({ ...current, status: 'loading', error: '' }));
     try {
-      const response = await fetch('/api/music/trending?limit=48', { cache: 'no-store' });
+      const url = '/api/music/trending?limit=48';
+      const response = await (takeWarm(url) || fetch(url, { cache: 'no-store', background }));
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || 'trending lookup failed');
       setTrending({ status: 'ready', items: Array.isArray(data?.items) ? data.items : [], error: '' });
     } catch (err) {
-      setTrending({ status: 'error', items: [], error: err.message || 'trending lookup failed' });
+      // A failed refresh keeps the list it was refreshing.
+      setTrending({ status: 'error', items: trendingRef.current.items || [], error: err.message || 'trending lookup failed' });
     }
   }, []);
 
   const loadFresh = useCallback(async () => {
+    const shown = freshRef.current;
+    const background = Boolean(shown.tracks?.length || shown.albums?.length);
     setFresh((current) => ({ ...current, status: 'loading', error: '' }));
     try {
-      const response = await fetch('/api/music/new?limit=48', { cache: 'no-store' });
+      const url = '/api/music/new?limit=48';
+      const response = await (takeWarm(url) || fetch(url, { cache: 'no-store', background }));
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || 'new releases lookup failed');
       setFresh({
         status: 'ready',
         tracks: Array.isArray(data?.tracks) ? data.tracks : [],
         albums: Array.isArray(data?.albums) ? data.albums : [],
+        source: String(data?.source || ''),
+        fetchedAt: String(data?.fetchedAt || ''),
         error: '',
       });
     } catch (err) {
-      setFresh({ status: 'error', tracks: [], albums: [], error: err.message || 'new releases lookup failed' });
+      setFresh({ status: 'error', tracks: shown.tracks || [], albums: shown.albums || [], error: err.message || 'new releases lookup failed' });
     }
   }, []);
 

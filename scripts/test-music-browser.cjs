@@ -33,7 +33,10 @@ const assert = require('node:assert/strict');
  assert.equal(await page.locator('.mc-mini-info strong').textContent(),'Nothing playing');
  await page.getByRole('button',{name:'Play all',exact:true}).click();await page.waitForTimeout(1000);
  assert.equal(await page.locator('.mc-mini-info strong').textContent(),'Honey Honey');
- await page.getByRole('button',{name:'Open Library',exact:true}).click();
+ // Phones hand the screen to the lyrics when a track starts, so the Library has to be reopened;
+ // a desktop keeps its two columns, and the Library is still open.
+ if (viewport.width<=1023) { await page.getByRole('button',{name:'Open Library',exact:true}).click(); }
+ else { assert.equal(await page.locator('.mc-library-toggle').getAttribute('aria-label'),'Close Library'); }
  await page.getByRole('button',{name:'Back to Albums',exact:false}).click();
  await page.getByRole('tab',{name:'New',exact:true}).click();assert.equal(await page.locator('.mc-mini-info strong').textContent(),'Honey Honey');
  await page.locator('.mc-top-actions .mc-header-button').first().click();await page.getByRole('dialog').waitFor();assert.equal(await page.locator('.mc-sheet .mc-tracks li').count(),1);await page.keyboard.press('Escape');
@@ -42,9 +45,22 @@ const assert = require('node:assert/strict');
  assert(geometry.body<=geometry.height+1,JSON.stringify(geometry));assert(geometry.width<=geometry.inner+1);assert(geometry.transport<=geometry.height+1);
  await page.locator('.mc-library').getByRole('button',{name:'Return to player',exact:true}).click();
  await page.waitForTimeout(200);assert(await page.locator('.mc-lyric-lines li').count()>0);
- // Desktop leaves focus with the glyph; mobile leaves it with the Library button (no exit button there).
- if (viewport.width<=900) { await page.getByRole('button',{name:'Open Library',exact:true}).click(); }
- else { await page.getByRole('button',{name:'Exit lyrics focus',exact:true}).click(); }
+ // Focus is asked for, never assumed: the two-column screen is what a bare /music opens.
+ // Desktop enters and leaves focus with the glyph. Mobile has no glyph: the Library button
+ // reopens the sheet, and the sheet covers the player, so it is closed again before the
+ // mode buttons are used.
+ if (viewport.width<=1023) {
+  await page.getByRole('button',{name:'Open Library',exact:true}).click();
+  assert(await page.locator('.mc-app.is-library-open').count(),'the Library button reopens the sheet');
+  await page.locator('.mc-library').getByRole('button',{name:'Return to player',exact:true}).click();
+ }
+ else {
+  await page.getByRole('button',{name:'Expand lyrics',exact:true}).click();
+  assert.equal(await page.locator('.mc-lyrics-expand').getAttribute('aria-label'),'Exit lyrics focus');
+  assert(await page.locator('.mc-app.is-focus').count(),'the expand glyph opens focus');
+  await page.getByRole('button',{name:'Exit lyrics focus',exact:true}).click();
+  assert.equal(await page.locator('.mc-lyrics-expand').getAttribute('aria-label'),'Expand lyrics');
+ }
  await page.getByRole('button',{name:'Lyrics',exact:true}).click();
  assert.deepEqual(errors,[]);console.log('PASS',viewport,geometry);if(process.env.MUSIC_SCREENSHOTS) { require('node:fs').mkdirSync(process.env.MUSIC_SCREENSHOTS,{recursive:true}); await page.screenshot({path:`${process.env.MUSIC_SCREENSHOTS}/music-${viewport.width}.png`}); }await page.close();
  }

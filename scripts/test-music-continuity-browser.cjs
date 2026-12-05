@@ -25,6 +25,7 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
         if (path === '/api/auth') data = { ok:true, success:true };
         if (path === '/api/music/home') data = { sections:[], releases:{ albums:[album], tracks:[song] } };
         if (path === '/api/music/albums') data = { items:[album] };
+        if (path === '/api/music/new') data = { albums:[album], tracks:[song], source:'jiosaavn' };
         if (path === '/api/music/album') data = { item:{ ...album, songs:[song] } };
         if (path === '/api/music/song') data = { item:song };
         if (path === '/api/music/lyrics') data = { syncedLyrics:'[00:00.00]Fixture line', plainLyrics:'Fixture line' };

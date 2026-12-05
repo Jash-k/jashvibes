@@ -1,8 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
+import { takeWarm } from '@/lib/sectionWarm';
+import { noteReady } from '@/lib/loadProgress';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 const CACHE_KEY = 'jash:extras:v1';
-import { useCallback, useEffect, useRef, useState } from 'react';
+// The collection is restored before the first paint. On the server there is nothing to restore.
+const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import Icon from '@/components/Icons';
 import SiteCover from '@/components/extras/SiteCover';
 import { extraUrl } from '@/lib/extrasRegistry';
@@ -25,21 +29,26 @@ export default function ExtrasApp() {
     const id = ++generation.current;
     setError('');
     try {
-      const response = await fetch('/api/embed-sites', { cache: 'no-store', signal: controller.signal });
+      const url = '/api/embed-sites';
+      // Behind a restored cache this is a refresh, not the page arriving.
+      const response = await (takeWarm(url) || fetch(url, { cache: 'no-store', signal: controller.signal, background: successful.current }));
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load websites.');
       if (controller.signal.aborted || id !== generation.current) return;
       successful.current = true;
       setSites(data.sites || []); setDegraded(!!data.degraded); setStatus('ready');
       writeSessionCache(CACHE_KEY, { sites: data.sites || [], degraded: !!data.degraded });
+      noteReady();
     } catch (err) { if (!controller.signal.aborted && id === generation.current) { setError('The website collection could not be refreshed. Please retry.'); if (!successful.current) setStatus('error'); } }
   }, []);
-  useEffect(() => {
+  useRestoreEffect(() => {
     const cached = readSessionCache(CACHE_KEY);
-    if (Array.isArray(cached?.sites)) { successful.current = true; setSites(cached.sites); setDegraded(!!cached.degraded); setStatus('ready'); }
+    if (Array.isArray(cached?.sites)) { successful.current = true; setSites(cached.sites); setDegraded(!!cached.degraded); setStatus('ready'); noteReady(); }
     const prefs = readSessionCache(CACHE_KEY + ':prefs');
     if (prefs) setQuery(prefs.query || '');
     setRestored(true); restoreScroll(CACHE_KEY);
+  }, []);
+  useEffect(() => {
     load();
     let lastFocus = Date.now();
     const refresh = () => { if (document.visibilityState === 'visible' && Date.now() - lastFocus > 60000) { lastFocus = Date.now(); load(); } };

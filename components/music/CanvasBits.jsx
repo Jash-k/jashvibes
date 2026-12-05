@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { formatTime, trackKey } from '@/lib/musicCore';
+import { formatReleaseDate, formatTime, trackKey } from '@/lib/musicCore';
 
 export function MusicIcon({ name, size = 22 }) {
   const paths = {
@@ -41,7 +41,7 @@ export function Status({ title, children, retry, error = false }) {
   return <div className="mc-state" role={error ? 'alert' : 'status'}><strong>{title}</strong>{children ? <p>{children}</p> : null}{retry ? <button className="mc-button" type="button" onClick={retry}>Try again</button> : null}</div>;
 }
 
-export function TrackRows({ tracks = [], music, onPlay, queue = false }) {
+export function TrackRows({ tracks = [], music, onPlay, queue = false, showDate = false }) {
   if (!tracks.length) return <Status title={queue ? 'Your queue is empty' : 'No tracks available'}>Choose another collection or try searching.</Status>;
   return <ol className="mc-tracks">{tracks.map((track, index) => {
     const key = trackKey(track) || `track-${index}`;
@@ -52,6 +52,7 @@ export function TrackRows({ tracks = [], music, onPlay, queue = false }) {
         <span className="mc-track-index">{active && music.isPlaying ? '♫' : index + 1}</span><Cover item={track} />
         <span className="mc-track-text"><strong>{track.title || 'Untitled'}</strong><small>{track.artists || track.subtitle || 'Unknown artist'}</small></span>
       </button>
+      {showDate && formatReleaseDate(track.releaseDate) ? <span className="mc-track-date">{formatReleaseDate(track.releaseDate)}</span> : null}
       <span className="mc-track-time">{track.duration ? formatTime(track.duration) : '—'}</span>
       <IconButton icon="heart" label={`${favorite ? 'Remove' : 'Add'} ${track.title || 'track'} ${favorite ? 'from' : 'to'} favourites`} active={Boolean(favorite)} onClick={() => music.toggleFavorite(track)} />
       {!queue ? <IconButton icon="add" label={`Add ${track.title || 'track'} to queue`} onClick={() => music.addToQueue(track)} /> : null}
@@ -59,10 +60,11 @@ export function TrackRows({ tracks = [], music, onPlay, queue = false }) {
   })}</ol>;
 }
 
-export function CollectionCards({ items = [], kind = 'album', onOpen }) {
+export function CollectionCards({ items = [], kind = 'album', onOpen, showDate = false }) {
   if (!items.length) return <Status title={`No ${kind === 'artist' ? 'artists' : kind === 'playlist' ? 'playlists' : 'albums'} available`}>Try searching or refresh this library tab.</Status>;
   return <div className="mc-cards">{items.map((item, index) => <button type="button" className={`mc-card ${kind === 'artist' ? 'is-artist' : ''}`} key={`${item.id || item.title || index}:${index}`} onClick={() => onOpen(kind, item)} aria-label={`Open ${item.title || item.name || kind}`}>
     <Cover item={item} /><strong>{item.title || item.name || 'Untitled'}</strong><small>{item.artists || item.subtitle || item.role || item.year || kind}</small>
+    {showDate && formatReleaseDate(item.releaseDate) ? <em className="mc-card-date">{formatReleaseDate(item.releaseDate)}</em> : null}
   </button>)}</div>;
 }
 

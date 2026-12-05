@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { watchHref as unifiedWatchHref } from '@/lib/watch/policy';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
+import { takeWarm } from '@/lib/sectionWarm';
+import { noteReady } from '@/lib/loadProgress';
 import { POSTER_SIZES_ATTR, tmdbImageSrcSet } from '@/lib/tmdbPoster';
 import Icon from '@/components/Icons';
 import { parseReleaseQuality } from '@/lib/quality';
@@ -19,6 +21,9 @@ import { buildHeroSlide, hasArt, itemQualityChip, pickHeroItem, qualitySourceTex
 import { revealStyle, useReveal } from '@/lib/useReveal';
 
 const PAGE_SIZE = 15;
+// The rows are restored before the first paint, so a switch into Home shows them rather than
+// a skeleton. On the server there is nothing to restore.
+const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 const HOME_CACHE_KEY = 'jash:home:v5';
 
 function watchQualityParam(item, hasQuery = false) {
@@ -472,32 +477,41 @@ export default function HomeClient({ initialHero = null }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/live/hero')
+    // A refinement to the banner, never the banner itself: it must not hold a switch open.
+    fetch('/api/live/hero', { background: true })
       .then((res) => (res.ok ? res.json() : { active: false }))
       .then((data) => { if (!cancelled && data?.active && data.slide) setLiveHeroSlide(data.slide); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
+  // Before the first paint: this session's rows, if there are any.
+  useRestoreEffect(() => {
+    const cached = readSessionCache(HOME_CACHE_KEY);
+    if (!cached?.movies?.length && !cached?.series?.length) return;
+    setMovies(cached.movies || []);
+    setSeries(cached.series || []);
+    setPaging(cached.paging || {
+      movies: { page: 1, hasMore: false, loading: false, total: 0 },
+      series: { page: 1, hasMore: false, loading: false, total: 0 },
+    });
+    setScrapeStatus('ready');
+    restoreScroll(HOME_CACHE_KEY);
+    // The rows are on screen: a switch into Home has nothing left to wait for.
+    noteReady();
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     const cached = readSessionCache(HOME_CACHE_KEY);
     const hasCache = Boolean(cached?.movies?.length || cached?.series?.length);
-    if (cached?.movies?.length || cached?.series?.length) {
-      setMovies(cached.movies || []);
-      setSeries(cached.series || []);
-      setPaging(cached.paging || {
-        movies: { page: 1, hasMore: false, loading: false, total: 0 },
-        series: { page: 1, hasMore: false, loading: false, total: 0 },
-      });
-      setScrapeStatus('ready');
-      restoreScroll(HOME_CACHE_KEY);
-    }
 
     async function loadInitialTitles() {
       try {
         if (!hasCache) setScrapeStatus('loading');
-        const response = await fetch(`/api/tamilmv?page=1&limit=${PAGE_SIZE}`, { cache: 'no-store', signal: controller.signal });
+        const url = `/api/tamilmv?page=1&limit=${PAGE_SIZE}`;
+        // Behind a restored cache this is a refresh, not the page arriving.
+        const response = await (takeWarm(url) || fetch(url, { cache: 'no-store', signal: controller.signal, background: hasCache }));
         const data = await response.json();
 
         if (!response.ok) throw new Error(data?.error || 'Unable to load scraped titles');
@@ -520,6 +534,7 @@ export default function HomeClient({ initialHero = null }) {
           },
         });
         setScrapeStatus('ready');
+        noteReady();
       } catch (error) {
         if (controller.signal.aborted) return;
         setScrapeError(error.message || 'Unable to load scraped titles');
@@ -563,7 +578,7 @@ export default function HomeClient({ initialHero = null }) {
     }));
 
     try {
-      const response = await fetch(`/api/tamilmv?group=${group}&page=${nextPage}&limit=${PAGE_SIZE}`, { cache: 'no-store' });
+      const response = await fetch(`/api/tamilmv?group=${group}&page=${nextPage}&limit=${PAGE_SIZE}`, { cache: 'no-store', background: true });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || `Unable to load more ${group}`);
 

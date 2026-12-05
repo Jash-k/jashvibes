@@ -1,9 +1,22 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pickLandingGroup } from '@/lib/live/landing';
+import { readSessionCache, writeSessionCache } from '@/lib/clientCache';
+import { takeWarm } from '@/lib/sectionWarm';
+import { noteReady } from '@/lib/loadProgress';
 
 /** The viewer's own choice of source, remembered on this device. */
 const SOURCE_KEY = 'jash_live_source';
+/**
+ * The catalogue of the source last seen, per source. Ten minutes is the same order as the
+ * server's own cache, and tokens are resolved per play, so a restored list never plays a
+ * stale stream — it only saves the wait for the list itself.
+ */
+const CACHE_KEY = 'jash:live:catalogue:v1';
+const CACHE_TTL = 10 * 60 * 1000;
+
+const cacheKey = (source) => `${CACHE_KEY}:${source || 'default'}`;
+const catalogueUrl = (source) => `/api/live/channels?scope=all&source=${encodeURIComponent(source)}`;
 
 function readStoredSource() {
   try { return window.localStorage.getItem(SOURCE_KEY) || ''; } catch { return ''; }
@@ -24,6 +37,41 @@ function sameVariants(a, b) {
 }
 
 /**
+ * Which channel stays tuned after a list arrives. Keeps the SAME object when nothing about
+ * the tuned channel changed: a fresh object re-runs the player's resolve and restarts the
+ * stream. A source switch keeps the channel when the new source has it too.
+ */
+function nextActive(prev, list, silent, preferred) {
+  const fresh = prev?.id ? list.find((group) => group.id === prev.id) : null;
+  if (fresh) return sameVariants(prev, fresh) ? prev : fresh;
+  if (prev && silent) return prev; // never yank playback on a background refresh
+  if (preferred) {
+    const target = list.find((group) => group.variants?.some((variant) => variant.channelId === preferred));
+    if (target) return target;
+  }
+  return pickLandingGroup(list);
+}
+
+/** The last catalogue for this source, when it is still fresh. */
+function restore(source, preferred) {
+  const cached = readSessionCache(cacheKey(source), CACHE_TTL);
+  if (!Array.isArray(cached?.channels) || !cached.channels.length) return null;
+  return {
+    channels: cached.channels,
+    categories: Array.isArray(cached.categories) ? cached.categories : [],
+    sources: Array.isArray(cached.sources) ? cached.sources : [],
+    source: String(cached.source || ''),
+    sourceLabel: String(cached.sourceLabel || ''),
+    defaultSource: String(cached.defaultSource || ''),
+    active: nextActive(null, cached.channels, false, preferred),
+  };
+}
+
+// Restoring a cache is a layout effect: the section must paint its channels, not a loading
+// state, on the first frame of a switch. On the server there is nothing to restore.
+const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+/**
  * One full-catalogue fetch plus the currently tuned channel. Scope, category
  * and search are pure client-side filters afterwards, so every tab switch
  * makes zero network calls. `load()` re-fetches after an admin write and
@@ -32,6 +80,9 @@ function sameVariants(a, b) {
  * The catalogue is always ONE source: the viewer's own choice (`chooseSource`,
  * remembered on the device) or the admin's default. Switching source is a
  * manual act — nothing here ever changes source on its own.
+ *
+ * A section switch restores the last catalogue for that source before the first paint and
+ * then refreshes it in the background, so the ring has nothing to wait for.
  */
 export default function useLiveCatalogue(preferredChannelId = '') {
   const [channels, setChannels] = useState([]);
@@ -54,53 +105,71 @@ export default function useLiveCatalogue(preferredChannelId = '') {
   preferredRef.current = preferredChannelId;
   const sourceRequestRef = useRef(sourceRequest);
   sourceRequestRef.current = sourceRequest;
+  // Whether the list on screen came from the cache: then the fetch that follows is a refresh.
+  const restoredRef = useRef(false);
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setStatus('loading');
+  const load = useCallback(async ({ refresh = false } = {}) => {
+    if (!refresh) setStatus('loading');
+    const requested = sourceRequestRef.current;
     try {
-      const res = await fetch(`/api/live/channels?scope=all&source=${encodeURIComponent(sourceRequestRef.current)}`, { cache: 'no-store' });
+      const url = catalogueUrl(requested);
+      const res = await (takeWarm(url) || fetch(url, { cache: 'no-store', background: refresh }));
       const data = await res.json();
       if (!res.ok || data?.ok === false) throw new Error(data?.error || 'Failed to load');
       const list = Array.isArray(data.channels) ? data.channels : [];
-      if (silent && !list.length && channelsRef.current.length) return;
+      if (refresh && !list.length && channelsRef.current.length) return;
 
+      const next = {
+        channels: list,
+        categories: Array.isArray(data.categories) ? data.categories : [],
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        source: String(data.source || ''),
+        sourceLabel: String(data.sourceLabel || ''),
+        defaultSource: String(data.defaultSource || ''),
+      };
       channelsRef.current = list;
-      setCategories(Array.isArray(data.categories) ? data.categories : []);
-      setSources(Array.isArray(data.sources) ? data.sources : []);
-      setSource(String(data.source || ''));
-      setSourceLabel(String(data.sourceLabel || ''));
-      setDefaultSource(String(data.defaultSource || ''));
+      setCategories(next.categories);
+      setSources(next.sources);
+      setSource(next.source);
+      setSourceLabel(next.sourceLabel);
+      setDefaultSource(next.defaultSource);
       setChannels(list);
-      setActive((prev) => {
-        const fresh = prev?.id ? list.find((group) => group.id === prev.id) : null;
-        // Keep the SAME object when nothing about the tuned channel changed:
-        // a fresh object re-runs the player's resolve and restarts the stream.
-        // A source switch keeps the channel when the new source has it too.
-        if (fresh) return sameVariants(prev, fresh) ? prev : fresh;
-        if (prev && silent) return prev; // never yank playback on a background refresh
-        const wanted = preferredRef.current;
-        if (wanted) {
-          const target = list.find((group) => group.variants?.some((variant) => variant.channelId === wanted));
-          if (target) return target;
-        }
-        return pickLandingGroup(list);
-      });
+      setActive((prev) => nextActive(prev, list, refresh, preferredRef.current));
+      writeSessionCache(cacheKey(requested), next);
       setError('');
       setStatus('ready');
+      noteReady();
     } catch (e) {
-      if (silent && channelsRef.current.length) return;
+      if (refresh && channelsRef.current.length) return;
       setError(e.message || 'Could not load live channels');
       setStatus('error');
     }
   }, []);
 
-  useEffect(() => { load(); }, [load, reloadKey, sourceRequest]);
+  // Before the first paint: the source's last catalogue, if it is still fresh.
+  useRestoreEffect(() => {
+    const cached = restore(sourceRequestRef.current, preferredRef.current);
+    restoredRef.current = Boolean(cached);
+    if (!cached) return;
+    channelsRef.current = cached.channels;
+    setCategories(cached.categories);
+    setSources(cached.sources);
+    setSource(cached.source);
+    setSourceLabel(cached.sourceLabel);
+    setDefaultSource(cached.defaultSource);
+    setChannels(cached.channels);
+    setActive((prev) => nextActive(prev, cached.channels, false, preferredRef.current));
+    setStatus('ready');
+    noteReady();
+  }, [sourceRequest]);
+
+  useEffect(() => { load({ refresh: restoredRef.current }); }, [load, reloadKey, sourceRequest]);
   // A quiet refresh every five minutes, so an admin edit shows up on a tab
   // that stays open. Tokens are resolved per play, so nothing needs this
   // sooner, and the catalogue is a large response.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load(true);
+      if (document.visibilityState === 'visible') void load({ refresh: true });
     }, 300_000);
     return () => clearInterval(timer);
   }, [load]);

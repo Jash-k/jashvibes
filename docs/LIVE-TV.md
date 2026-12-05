@@ -160,9 +160,10 @@ through `lib/player/policy/liveTv.js`.
   `LivePage.jsx` moves to the next stream of the same card: same source, best
   quality first. Only when every stream has failed does the page show the error
   screen.
-- **Starting screen.** Until the player reports its first frame (or its own
-  error), and for 15 s at most, a card with the channel's logo and name covers
-  the frame.
+- **No starting screen.** Nothing is drawn over a stream that is starting: the
+  frame stays black (the player's poster is the channel's logo) until the first
+  frame or the error screen. A card with the logo, the name and a spinner used
+  to cover it for up to 15 s, which read as a second loading screen.
 - **Error screen.** It says why, and "Tried all N streams from <source>". The
   buttons are *Try again*, *Back to the page's source* (after a hand-picked
   alternative) and one button per other source that carries the channel

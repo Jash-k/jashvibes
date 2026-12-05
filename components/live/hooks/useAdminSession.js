@@ -9,7 +9,8 @@ export default function useAdminSession() {
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     let alive = true;
-    fetch('/api/live/admin/session', { cache: 'no-store' })
+    // A permission probe, not section content: it must never hold the ring open.
+    fetch('/api/live/admin/session', { cache: 'no-store', background: true })
       .then((res) => res.json().catch(() => ({})))
       .then((data) => { if (alive) setIsAdmin(Boolean(data.admin)); })
       .catch(() => {});

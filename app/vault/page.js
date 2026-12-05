@@ -1,11 +1,13 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Icon from '@/components/Icons';
 import { VaultTile, SkeletonGrid } from '@/components/vault/VaultCards';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
+import { takeWarm } from '@/lib/sectionWarm';
+import { noteReady } from '@/lib/loadProgress';
 import { watchHref } from '@/lib/watch/policy';
 import { VAULT_TABS, vaultCategory, sourceOrderFirst, latestVaultFirst, vaultSearchMatch } from '@/lib/vaultBrowse';
 import { hasVaultQuality } from '@/lib/vaultSummary';
@@ -13,6 +15,7 @@ import { useReveal } from '@/lib/useReveal';
 import './vault-lens.css';
 
 const CACHE_KEY = 'jash:vault:summary:v5', CACHE_TTL = 30 * 60 * 1000, STEP = 60;
+const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 const EMPTY = { qualities: [], era: '', rating: '', language: '', sources: '', letter: '' };
 const LENSES = [{ id: 'quality', label: 'Quality' }, { id: 'year', label: 'Year' }, { id: 'rating', label: 'Rating' }, { id: 'more', label: 'More filters' }];
 const ERAS = ['2020s', '2010s', '2000s', '1990s', '1980s', 'Earlier'];
@@ -62,17 +65,30 @@ export default function VaultPage() {
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
     setRefreshing(force); setError('');
     try {
-      const response = await fetch(`/api/vault?view=summary${force ? '&force=1' : ''}`, { signal: controller.signal });
+      const url = `/api/vault?view=summary${force ? '&force=1' : ''}`;
+      // With a restored cache this is a revalidation, not the page arriving: it runs in the
+      // background and sends the stored ETag, so an unchanged catalogue costs one bodyless
+      // 304 instead of megabytes. Without one it is the page's own first load (or a response
+      // the link warmed before the click).
+      const cached = force ? null : readSessionCache(CACHE_KEY, CACHE_TTL);
+      const response = cached
+        ? await fetch(url, { signal: controller.signal, background: true, headers: cached.etag ? { 'If-None-Match': cached.etag } : undefined })
+        : await (force ? fetch(url, { signal: controller.signal }) : (takeWarm(url) || fetch(url, { signal: controller.signal })));
+      if (response.status === 304) { setStatus('ready'); return; }
       const payload = await response.json();
       if (!response.ok || !Array.isArray(payload.movies)) throw new Error(payload.error || 'Vault catalogue unavailable.');
       if (controller.signal.aborted) return;
-      setData(payload); setStatus('ready'); writeSessionCache(CACHE_KEY, payload);
+      setData(payload); setStatus('ready');
+      writeSessionCache(CACHE_KEY, { ...payload, etag: response.headers.get('etag') || '' });
+      noteReady();
     } catch (err) { if (!controller.signal.aborted) { setError(err.message); setStatus((previous) => previous === 'ready' ? previous : 'error'); } }
     finally { if (!controller.signal.aborted) setRefreshing(false); }
   }, []);
-  useEffect(() => {
+  // Before the first paint: this session's catalogue and browsing state, so a switch into the
+  // Vault shows its grid rather than a skeleton. On the server there is nothing to restore.
+  useRestoreEffect(() => {
     const cached = readSessionCache(CACHE_KEY, CACHE_TTL);
-    if (Array.isArray(cached?.movies)) { setData(cached); setStatus('ready'); }
+    if (Array.isArray(cached?.movies)) { setData(cached); setStatus('ready'); noteReady(); }
     const prefs = readSessionCache(CACHE_KEY + ':prefs');
     if (prefs) {
       if (VAULT_TABS.some(t => t.id === prefs.tab)) setTab(prefs.tab);
@@ -81,6 +97,8 @@ export default function VaultPage() {
       setVisible(Math.max(STEP, Number(prefs.visible) || STEP));
     }
     setRestored(true);
+  }, []);
+  useEffect(() => {
     load(new URLSearchParams(window.location.search).has('force'));
     return () => { request.current?.abort(); saveScroll(CACHE_KEY); };
   }, [load]);

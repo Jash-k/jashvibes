@@ -3,6 +3,7 @@ import Link, { useLinkStatus } from 'next/link';
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { beginPendingLoad, abortLoad } from '@/lib/loadProgress';
+import { warmSection } from '@/lib/sectionWarm';
 
 /**
  * SectionLink — the only navigation primitive for section switches.
@@ -19,7 +20,9 @@ import { beginPendingLoad, abortLoad } from '@/lib/loadProgress';
  *
  * Warming: on hover/focus/touch for intent (as before), plus one idle pass when the
  * link asks for it (`idleWarm`), so most switches have nothing left to fetch. Both
- * are skipped on save-data and 2G connections.
+ * are skipped on save-data and 2G connections. Warming covers the route (JS + RSC)
+ * and the section's own data (`lib/sectionWarm.js`); the pressed section then paints
+ * from what the warm already fetched.
  */
 
 /**
@@ -55,7 +58,7 @@ function useIdleWarm(href) {
     if (!href || done.current) return undefined;
     const connection = navigator.connection;
     if (connection?.saveData || /2g/.test(connection?.effectiveType || '')) return undefined;
-    const run = () => { done.current = true; router.prefetch(href); };
+    const run = () => { done.current = true; router.prefetch(href); warmSection(href, { idle: true }); };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(run, { timeout: 2500 });
       return () => window.cancelIdleCallback?.(id);
@@ -74,6 +77,7 @@ export default function SectionLink({
   const warm = () => {
     if (navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')) return;
     router.prefetch(href);
+    warmSection(href);
   };
   return (
     <Link

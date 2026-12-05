@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { TAMIL_MUSIC_DIRECTORS } from '@/lib/tamilMusicDirectors';
 import { CollectionCards, Cover, IconButton, Status, TrackRows } from './CanvasBits';
+import { noteReady } from '@/lib/loadProgress';
 
 export const LIBRARY_TABS = [
   { id: 'new', label: 'New' }, { id: 'tracks', label: 'Tracks' }, { id: 'albums', label: 'Albums' },
@@ -36,6 +37,12 @@ export default function CanvasLibrary({ music, tab, setTab, query, setQuery, onP
   const searchQuery = useDeferredValue(query);
   const searching = Boolean(searchQuery.trim());
   const state = tab === 'artists' ? { status: 'ready' } : searching ? { status: music.searchStatus } : tab === 'new' ? music.fresh : tab === 'tracks' ? music.trending : tab === 'artists' ? { status: 'ready' } : music.facets?.[tab];
+  // This tab has something to show (or a final "nothing here"): a switch into Music has
+  // nothing left to wait for, whether the list came from the cache, a warm or the network.
+  const tabReady = state?.status === 'ready';
+  useEffect(() => { if (tabReady) noteReady(); }, [tabReady]);
+  // The New tab is JioSaavn's own New Releases feed: albums and singles, newest first.
+  const newShelf = tab === 'new' && !searching && !detail;
   const results = music.searchResults || {};
   let cards = [], tracks = [];
   if (searching) {
@@ -66,7 +73,7 @@ export default function CanvasLibrary({ music, tab, setTab, query, setQuery, onP
       event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? 4 : (index + (event.key === 'ArrowRight' ? 1 : 4)) % 5;
       changeTab(LIBRARY_TABS[next].id); refs.current[next]?.focus();
     }}>{item.label}</button>)}</div>
-    <div className="mc-library-tools"><span>{tab === 'artists' ? 'Tamil music directors' : searching ? 'Search results' : 'Tamil · Available catalogue'}</span>{tab === 'tracks' ? <button className="mc-text-button" type="button" aria-pressed={favorites} onClick={() => setFavorites(!favorites)}>Favourites</button> : null}<label><span className="sr-only">Sort library</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="added">Provider order</option><option value="az">A–Z</option></select></label><IconButton icon="refresh" label="Refresh library" disabled={tab === 'artists'} onClick={refresh} /></div>
+    <div className="mc-library-tools"><span>{tab === 'artists' ? 'Tamil music directors' : searching ? 'Search results' : tab === 'new' ? (music.fresh?.source === 'search' ? 'New releases · search fallback' : 'New releases · JioSaavn') : 'Tamil · Available catalogue'}</span>{tab === 'tracks' ? <button className="mc-text-button" type="button" aria-pressed={favorites} onClick={() => setFavorites(!favorites)}>Favourites</button> : null}<label><span className="sr-only">Sort library</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="added">Provider order</option><option value="az">A–Z</option></select></label><IconButton icon="refresh" label="Refresh library" disabled={tab === 'artists'} onClick={refresh} /></div>
     <div className="mc-library-results" ref={scroll} id="mc-library-results" role="tabpanel" aria-labelledby={`mc-tab-${tab}`} tabIndex={0} aria-busy={detail ? music.collectionStatus === 'loading' : state?.status === 'loading'}>
       {detail ? <>
         <button type="button" className="mc-text-button" onClick={() => music.backToAlbums()}>← Back to {LIBRARY_TABS.find((item) => item.id === tab)?.label}</button>
@@ -77,8 +84,8 @@ export default function CanvasLibrary({ music, tab, setTab, query, setQuery, onP
       </> : <>
         {state?.status === 'loading' ? <Status title="Loading library…" /> : null}
         {state?.status === 'error' ? <Status title={searching ? 'Search unavailable' : 'Library unavailable'} error retry={searching ? () => { const value = query; music.setQuery(''); setTimeout(() => music.setQuery(value), 0); } : refresh}>{state?.error || 'Try again when your music service is available.'}</Status> : null}
-        {cards.length ? <CollectionCards items={cards} kind={kind} onOpen={open}/> : null}
-        {tracks.length ? <><h3 className="mc-section-title">{tab === 'new' ? 'New tracks' : favorites ? 'Favourites' : searching ? 'Matching tracks' : 'Tracks · Trending selection'}</h3><TrackRows tracks={tracks} music={music} onPlay={onPlay}/></> : null}
+        {cards.length ? <>{newShelf ? <h3 className="mc-section-title">New albums</h3> : null}<CollectionCards items={cards} kind={kind} onOpen={open} showDate={newShelf}/></> : null}
+        {tracks.length ? <><div className="mc-shelf-head"><h3 className="mc-section-title">{tab === 'new' ? 'New tracks' : favorites ? 'Favourites' : searching ? 'Matching tracks' : 'Tracks · Trending selection'}</h3>{newShelf ? <button type="button" className="mc-text-button" onClick={() => onPlay(tracks[0], tracks)}>Play all</button> : null}</div><TrackRows tracks={tracks} music={music} onPlay={onPlay} showDate={newShelf}/></> : null}
         {!cards.length && !tracks.length && state?.status !== 'loading' && state?.status !== 'error' ? <Status title="Nothing here yet" retry={searching ? undefined : refresh}>{searching ? 'Try another search or a different category.' : 'Search for music or refresh this category.'}</Status> : null}
       </>}
     </div>

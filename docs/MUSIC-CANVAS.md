@@ -3,7 +3,7 @@
 ## Layout and source mapping
 - Desktop (>900px): app rail, Library on left, current artwork/lyrics on right, shared transport below.
 - Mobile (≤900px): player canvas; Open Library reveals the bounded library sheet above persistent mini-player. Close/Return to player restores player. Short screens shrink artwork.
-- New → `/api/music/new`, albums + tracks.
+- New → `/api/music/new`: JioSaavn's own New Releases feed (`content.getAlbums`, newest first) — "New albums" cards with release dates, then "New tracks" with dates and Play all. A fresh visit opens here; the search-based list is the labelled fallback.
 - Tracks → `/api/music/trending`, trending song selection (not a promise of a complete song catalogue); favourites filter and song search.
 - Albums → `/api/music/albums`; selection → `/api/music/album`.
 - Artists → `/api/music/artists`; selection → `/api/music/artist` top songs + available albums.

@@ -3295,7 +3295,7 @@ html.day-mode .jv-vault-page {
   background:radial-gradient(420px circle at 50% 46%, rgba(5,0,18,0.72), rgba(5,0,18,0.30) 62%, rgba(5,0,18,0.04)); }
 .jv-veil-inner { display:grid; justify-items:center; gap:14px; }
 .jv-veil-label { margin:0; font:600 0.82rem/1 system-ui; letter-spacing:0.02em; color:#cdc6e4; }
-.jv-veil.is-revealing { animation:jv-veil-out 260ms ease-out both; }
+.jv-veil.is-revealing { animation:jv-veil-out 220ms ease-out both; }
 @keyframes jv-veil-out { to { opacity:0; transform:scale(1.04); } }
 @media (max-width:640px) { .jv-veil-inner { padding-bottom:64px; } } /* clear of the dock */
 
@@ -3308,7 +3308,7 @@ html.day-mode .jv-vault-page {
    purpose: `jv-content-in` animates transform, and an animation beats a transition, so the
    blur's scale would be cancelled for its first 200 ms. */
 .jv-route-content.is-loading { animation:none; filter:blur(18px) saturate(0.85) brightness(0.5); transform:scale(1.028); }
-.jv-route-content { transition:filter 260ms ease-out, transform 260ms ease-out; }
+.jv-route-content { transition:filter 220ms ease-out, transform 220ms ease-out; }
 @media (max-width:640px) { .jv-route-content.is-loading { filter:blur(12px) saturate(0.85) brightness(0.55); } }
 @media (prefers-reduced-motion: reduce) { .jv-route-content { transition:none; } }
 @keyframes jv-content-in { from { opacity:0; transform:translate3d(0,6px,0); } to { opacity:1; transform:none; } }

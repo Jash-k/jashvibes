@@ -1,3 +1,44 @@
+## Lightning section switches + Music "New" like JioSaavn (2026-12-05)
+
+On the owner's request: *"switching between sections lightning speed"*, *"Music: new albums and new tracks
+same like saavn"*, *"check and implement this give me your suggestions"*.
+
+- **A section's data is fetched before the tap.** `lib/sectionWarm.js` starts the exact GET a section is
+  about to make when its link is hovered, focused or touched, and once on idle for the light sections;
+  the section then paints from that response (`takeWarm`). The Vault summary (megabytes) is warmed on
+  intent only, nothing is warmed on save-data or 2G, and the idle pass never re-fetches the section
+  already on screen.
+- **A section that has its content says so.** Home, Extras, Vault, Live and Music call `noteReady()` once
+  their rows are on screen — restored cache (in a layout effect, before the first paint), a warm, or the
+  network — so the switch is over at the commit. The ring is only raised for a section still waiting
+  200 ms *after its page committed*; until then the pressed link's own pending state is the feedback.
+  It is tied to the requests the new section owns: a refresh behind content (`background: true`) and a
+  request left over from the previous section no longer hold it, and tuning a channel
+  (`/api/live/resolve`) is playback, not content.
+- **Measured** (1440×900, no hover dwell, 13 legs): no veil on any leg; content on screen 7–46 ms on a
+  warm switch and 160–400 ms on a first visit. Before: the veil appeared 0.8–1.9 s after the tap and
+  stayed about half a second.
+- **Vault summary** is gzipped (4.8 MB → 650 KB) and carries a weak ETag, so revalidating behind the
+  restored cache is a bodyless 304.
+- **Music opens on New**, which is now JioSaavn's own New Releases feed (`content.getAlbums`, newest
+  first): "New albums" cards with release dates, then "New tracks" with dates and Play all — 13 albums
+  and 25 tracks for Tamil on the day. The search-based list is the fallback and is labelled as such.
+  Artist lines show the primary and featured artists, not the cast. Server-side: the cache moved from
+  60 s to 5 min and now also covers home, charts and artists; a failing mirror is parked with a growing
+  back-off; trending is fetched once per language.
+- **Music page on a phone:** the document no longer carries the dock's 68 px bottom padding (the canvas
+  is a fixed full-screen app with its own dock), so the page is exactly the viewport.
+- **Live TV:** the starting card is gone. Tapping a channel no longer covers the frame with the
+  channel's logo, its name, a spinner and "Starting <source>…" for up to 15 s; the frame is black
+  until the first picture or the error screen.
+- Tests: `npm run verify` (with a new `test-music-new-releases`); `test-music-browser` (4 viewports),
+  `test-music-native-nav-browser` (5 widths) and `test-music-focus-browser` (3 widths) were red before
+  this work — they still expected the Library to close on desktop, focus to open by itself and a
+  Stremio link — and now match the current UI; `qa/quick.py` 41/41.
+- Known: `test-music-continuity-browser` is still red. It is a real bug, not a stale test: the keyed
+  route wrapper in `AuthGate` remounts the Music engine on every switch, so the music stops when you
+  leave Music. Moving `MusicProvider` inside `AuthGate` (around the keyed wrapper) fixes it.
+
 ## Live TV: every source synced, one default, manual switching (2026-12-05)
 
 Follow-up to the single-source release, on the owner's answers: *"all sources enabled and synced with

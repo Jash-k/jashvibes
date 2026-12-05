@@ -18,7 +18,8 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
    const nav = page.locator(width >= 1024 ? '.jv-rail' : '.mobile-dock');
    assert(await nav.isVisible());
    assert.equal(await page.locator('.mc-rail, .mc-mobile-nav').count(),0);
-   for (const label of ['Home','Live Tv','Music','ExTRaS','Vault','Stremio']) assert(await nav.getByRole('link',{name:label,exact:true}).isVisible(),label);
+   // Stremio is not in the list: it is hidden unless it is switched on in Admin.
+   for (const label of ['Home','Live Tv','Music','ExTRaS','Vault']) assert(await nav.getByRole('link',{name:label,exact:true}).isVisible(),label);
    assert.equal(await nav.getByRole('link',{name:'Music',exact:true}).getAttribute('aria-current'),'page');
    if(width>=1024) assert(await nav.getByRole('link',{name:'Admin',exact:true}).isVisible());
    const input = page.getByRole('searchbox');
@@ -35,8 +36,10 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
    assert(geometry.scroll<=width);
    if(width>=1024) assert(geometry.canvasLeft>=geometry.navRight);
    else assert(geometry.transportBottom<=geometry.navTop,'dock must not cover transport');
+   // "Return to player" closes the Library sheet; focus is asked for, never assumed, so the
+   // player is the two-column screen (desktop) or the player view (mobile), not lyrics focus.
    await page.locator('.mc-library').getByRole('button',{name:'Return to player',exact:true}).click();
-   await page.locator('.mc-app.is-focus:not(.is-library-open)').waitFor();
+   await page.locator('.mc-app:not(.is-library-open)').waitFor();
    if(width<1024) assert.equal(await page.locator('.mc-lyrics-expand').isVisible(),false);
    await page.goBack(); await page.locator('.mc-app.is-library-open').waitFor();
    await page.locator('.mc-top-actions .mc-header-button').last().click();

@@ -19,7 +19,9 @@ const DEFAULT_LOOK = { canvas: 'cinema', size: 34, offset: 0, follow: true, moti
 
 export default function MusicShell() {
   const music = useMusic();
-  const [tab, setTabState] = useState('albums');
+  // A fresh visit opens on New — the albums and tracks JioSaavn released most recently.
+  // A returning one keeps the tab it left (session prefs, or ?tab= in the URL).
+  const [tab, setTabState] = useState('new');
   const [query, setQuery] = useState('');
   // Fresh entries open Library on every screen; selecting a song opens lyrics focus.
   const [libraryOpen, setLibraryOpen] = useState(true);

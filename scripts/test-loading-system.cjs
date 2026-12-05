@@ -10,6 +10,9 @@
  *   4. shell     — the rail/dock never unmount on a section switch;
  *   5. one tell  — no floating "Opening X…" pill; pending shows on the pressed link;
  *   6. 200 ms    — a fast section shows no ring and no blur at all;
+ *   6b. warm     — a section that says its content is on screen settles at once; a refresh
+ *                  behind content, playback and requests left over from the previous section
+ *                  never hold the ring; a hovered link warms the section's data;
  *   7. geometry  — each fallback matches the grid it stands in for;
  *   8. hooks     — the veil hook runs before the early returns (React order rule).
  *
@@ -85,22 +88,38 @@ async function loadLib(files) {
   for (const url of ['/api/vault', '/api/tamilmv?page=1', '/api/live/admin/channels', '/api/live/channels', '/api/stream?id=x']) {
     assert.equal(load.shouldTrack(url), true, `${url} is section data`);
   }
-  for (const url of ['/api/health', '/api/auth', '/api/live-proxy?u=x', '/api/live-license?u=x', '/api/cron/tamilmv', '/brand/logo.png', 'https://lrclib.net/api/get/1']) {
+  for (const url of ['/api/health', '/api/auth', '/api/live-proxy?u=x', '/api/live-license?u=x', '/api/live/resolve?channelId=x', '/api/live/alternatives?channelId=x', '/api/cron/tamilmv', '/brand/logo.png', 'https://lrclib.net/api/get/1']) {
     assert.equal(load.shouldTrack(url), false, `${url} must not hold the ring open`);
   }
+  // A refresh behind content that is already on screen is not the section arriving.
+  assert.equal(load.shouldTrack('/api/vault', { background: true }), false, 'a background refresh must not hold the ring open');
+  assert.equal(load.shouldTrack('/api/vault', { cache: 'no-store' }), true, 'an ordinary request is still section data');
+  assert.equal(load.shouldTrack('/api/vault', null), true);
 
   // A real switch, the normal shape: tap → commit → one request → done.
   load.__resetLoadProgress();
   assert.equal(load.readLoad().active, false);
   load.beginPendingLoad({ href: '/vault', label: 'Vault' });
-  assert.equal(load.readLoad().visible, false, 'the first 200 ms show nothing');
+  assert.equal(load.readLoad().visible, false, 'nothing is shown while the route is still coming');
   load.noteCommitted('/vault');
   assert.equal(load.readLoad().phase, 'loading', 'straight after the commit nothing is decided yet');
   await sleep(220);
   const midway = load.readLoad();
-  assert.equal(midway.visible, true, 'past 200 ms the veil is up');
-  assert.equal(midway.phase, 'closing', 'a page that asks for nothing settles on the quiet rule');
-  assert(midway.progress >= load.READY_CAP);
+  assert.equal(midway.visible, false, 'a page that asks for nothing settles inside the 200 ms: no ring at all');
+  assert.equal(midway.phase, 'done', '...and the load is finished');
+
+  // The 200 ms are counted from the commit: a section still waiting then raises the ring.
+  load.__resetLoadProgress();
+  load.beginPendingLoad({ href: '/vault', label: 'Vault' });
+  load.noteCommitted('/vault');
+  load.noteFetch(1);
+  await sleep(120);
+  assert.equal(load.readLoad().visible, false, 'nothing before 200 ms after the commit');
+  await sleep(120);
+  const raised = load.readLoad();
+  assert.equal(raised.visible, true, 'past 200 ms, with content still arriving, the ring is up');
+  assert.equal(raised.phase, 'loading');
+  load.__resetLoadProgress();
 
   // The interesting case: content is still being fetched, so the ring must not close.
   load.__resetLoadProgress();
@@ -109,6 +128,7 @@ async function loadLib(files) {
   load.noteFetch(1);
   await sleep(load.QUIET_MS + 120);
   assert.equal(load.readLoad().phase, 'loading', 'an in-flight request keeps the ring open');
+  assert.equal(load.readLoad().visible, true, 'and it is on screen by then');
   load.noteFetch(-1);
   assert.equal(load.readLoad().phase, 'closing', 'when nothing is pending the arc closes');
   await sleep(load.CLOSE_MS + 60);
@@ -129,6 +149,63 @@ async function loadLib(files) {
   // (VEIL_MAX_MS is the escape hatch; the arithmetic is asserted directly instead of waiting it out.)
   assert(load.arcProgress({ elapsedMs: load.VEIL_MAX_MS + load.CLOSE_MS, settled: true, settledAtMs: load.VEIL_MAX_MS }) === 1,
     'past the cap the arc still closes');
+  load.__resetLoadProgress();
+
+  // A section that restored a cache says so, and the ring settles the moment the route
+  // commits — no quiet window, so the 200 ms rule is never reached and no ring is shown.
+  load.__resetLoadProgress();
+  load.beginPendingLoad({ href: '/extras', label: 'ExTraS' });
+  load.noteReady();                       // a page's effects run before the shell's commit
+  assert.equal(load.readLoad().phase, 'loading', 'ready before the commit waits for the commit');
+  load.noteCommitted('/extras');
+  const warm = load.readLoad();
+  assert.equal(warm.phase, 'done', 'content on screen finishes the load at once');
+  assert.equal(warm.visible, false, 'and no ring is ever shown for it');
+  load.__resetLoadProgress();
+
+  // A warm the link fired before the click: still in flight, it is this section's own
+  // request; already answered, it holds nothing.
+  let resolveWarm;
+  const inFlight = new Promise((resolve) => { resolveWarm = resolve; });
+  load.beginPendingLoad({ href: '/music', label: 'Music' });
+  load.noteCommitted('/music');
+  load.notePending(inFlight);
+  await sleep(load.QUIET_MS + 80);
+  assert.equal(load.readLoad().phase, 'loading', 'a warm still in flight holds the ring');
+  resolveWarm();
+  await sleep(10);
+  assert.equal(load.readLoad().phase, 'closing');
+  load.__resetLoadProgress();
+  load.beginPendingLoad({ href: '/music', label: 'Music' });
+  load.noteCommitted('/music');
+  load.notePending(Promise.resolve('already answered'));
+  await sleep(load.QUIET_MS + 80);
+  assert.equal(load.readLoad().phase, 'done', 'a warm that already answered holds nothing');
+  load.__resetLoadProgress();
+
+  // Requests this load did not start must not hold it open: a resolve left running by the
+  // section being left belongs to that section, not to the one being opened.
+  load.__resetLoadProgress();
+  load.beginPendingLoad({ href: '/live', label: 'Live Tv' });
+  load.noteFetch(1, 41);
+  load.beginPendingLoad({ href: '/', label: 'Home' });
+  load.noteCommitted('/');
+  load.noteFetch(-1, 41);                 // the old section's request finishes
+  await sleep(load.QUIET_MS + 60);
+  assert.equal(load.readLoad().phase, 'done', 'a stale request cannot hold the new section open');
+
+  load.__resetLoadProgress();             // ...while this section's own requests do
+  load.beginPendingLoad({ href: '/', label: 'Home' });
+  load.noteCommitted('/');
+  load.noteFetch(1, 42);
+  load.noteFetch(1, 43);
+  await sleep(load.QUIET_MS + 60);
+  assert.equal(load.readLoad().phase, 'loading', 'this section\'s own request holds the ring');
+  load.noteFetch(-1, 42);
+  load.noteFetch(-1, 42);                 // a duplicate completion is ignored, not counted twice
+  assert.equal(load.readLoad().phase, 'loading', 'the second request is still in flight');
+  load.noteFetch(-1, 43);
+  assert.equal(load.readLoad().phase, 'closing');
   load.__resetLoadProgress();
 
   // A cancelled tap must not cancel a *later* load.
@@ -197,11 +274,89 @@ async function loadLib(files) {
   assert(link.includes('beginPendingLoad'), 'the pressed link is what starts the ring');
   assert(link.includes('abortLoad(loadId.current)'), 'a cancelled tap must only cancel its own load');
   assert(link.includes('idleWarm'), 'idle prefetch must stay wired');
+  assert(link.includes('warmSection(href)'), 'a hovered link must warm the section\'s data');
+  assert(link.includes('warmSection(href, { idle: true })'), 'the idle pass warms the light sections\' data');
   assert(link.includes('saveData'), 'idle prefetch must respect save-data');
   assert(link.includes('prefetch={false}'), 'next/link prefetch must stay off; warming is explicit');
   assert(!link.includes('jv-navigation-feedback'));
   for (const file of ['components/rail/RailNav.jsx', 'components/MobileDock.jsx']) {
     assert(read(file).includes('idleWarm={!active}'), `${file} must request idle warming`);
+  }
+
+  // ── data warming: the same URL the section will ask for, handed over once ───
+  const calls = [];
+  const savedFetch = globalThis.fetch;
+  const savedNavigator = globalThis.navigator;
+  const savedWindow = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null } };
+  globalThis.fetch = (url, init) => { calls.push({ url: String(url), init }); return Promise.resolve({ ok: true }); };
+  Object.defineProperty(globalThis, 'navigator', { value: { connection: {} }, configurable: true, writable: true });
+  try {
+    // The module imports the load store by alias; a temp dir has none, so it is rewritten.
+    const warmDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jv-warm-'));
+    fs.writeFileSync(path.join(warmDir, 'sectionWarm.js'), read('lib/sectionWarm.js').replace("'@/lib/loadProgress'", "'./loadProgress.js'"));
+    fs.copyFileSync('lib/loadProgress.js', path.join(warmDir, 'loadProgress.js'));
+    const warm = await import(pathToFileURL(path.join(warmDir, 'sectionWarm.js')).href);
+    warm.warmSection('/extras');
+    assert.deepEqual(calls.map((call) => call.url), ['/api/embed-sites'], 'intent warms the section\'s own URL');
+    assert.equal(calls[0].init.background, true, 'a warm must never hold the ring open for the current section');
+    const claimed = warm.takeWarm('/api/embed-sites');
+    assert(claimed && typeof claimed.then === 'function', 'the section receives the warmed response');
+    assert.equal(warm.takeWarm('/api/embed-sites'), null, 'a warmed response is handed to exactly one consumer');
+    assert.equal(warm.takeWarm('/api/vault?view=summary'), null, 'nothing warmed, nothing to take');
+
+    calls.length = 0;
+    warm.warmSection('/vault', { idle: true });
+    assert.equal(calls.length, 0, 'the multi-megabyte Vault summary is warmed on intent only');
+    warm.warmSection('/vault');
+    assert.deepEqual(calls.map((call) => call.url), ['/api/vault?view=summary']);
+
+    calls.length = 0;
+    warm.warmSection('/music', { idle: true });
+    assert(calls.some((call) => call.url === '/api/music/home') && calls.some((call) => call.url === '/api/music/new?limit=48'),
+      'the idle pass warms the Music shelves');
+    calls.length = 0;
+    warm.warmSection('/music');
+    assert.equal(calls.length, 0, 'a fresh entry is not fetched twice');
+
+    calls.length = 0;
+    warm.warmSection('/nowhere');
+    warm.warmSection('/stremio');
+    assert.equal(calls.length, 0, 'sections without a warm list are left alone');
+
+    // The section already on screen has fetched its own data: the idle pass must not double it.
+    calls.length = 0;
+    globalThis.window.location = { pathname: '/music' };
+    warm.warmSection('/music', { idle: true });
+    assert.equal(calls.length, 0, 'the idle pass does not re-fetch the section already on screen');
+    warm.warmSection('/extras', { idle: true });
+    assert.deepEqual(calls.map((call) => call.url), ['/api/embed-sites'], '...but it still warms the others');
+    delete globalThis.window.location;
+
+    calls.length = 0;
+    Object.defineProperty(globalThis, 'navigator', { value: { connection: { saveData: true } }, configurable: true, writable: true });
+    warm.warmSection('/extras');
+    assert.equal(calls.length, 0, 'save-data connections are never warmed');
+  } finally {
+    globalThis.fetch = savedFetch;
+    globalThis.window = savedWindow;
+    Object.defineProperty(globalThis, 'navigator', { value: savedNavigator, configurable: true, writable: true });
+  }
+
+  // Every section that restores a cache tells the store, and refreshes behind it.
+  for (const [file, needle] of [
+    ['components/home/HomeClient.jsx', 'background: hasCache'],
+    ['app/vault/page.js', "If-None-Match"],
+    ['components/live/hooks/useLiveCatalogue.js', 'takeWarm(url)'],
+    ['components/music/MusicEngine.jsx', "takeWarm('/api/music/home')"],
+    ['components/extras/ExtrasApp.jsx', 'background: successful.current'],
+    ['hooks/useVisibleNavItems.js', "background: true"],
+    ['components/live/hooks/useAdminSession.js', "background: true"],
+  ]) {
+    assert(read(file).includes(needle), `${file} must keep its refresh behind the content (${needle})`);
+  }
+  for (const file of ['components/home/HomeClient.jsx', 'app/vault/page.js', 'components/live/hooks/useLiveCatalogue.js', 'components/music/CanvasLibrary.jsx', 'components/extras/ExtrasApp.jsx']) {
+    assert(read(file).includes('noteReady'), `${file} must report when its content is on screen`);
   }
 
   // ── CSS: the delay, the ring, the blur, and no leftovers ──────────────────
@@ -278,5 +433,5 @@ async function loadLib(files) {
   assert(sectionLoading.includes('jv-skeleton-stage') && sectionLoading.includes('aria-busy'));
   assert(!css.includes('.jv-section-skeleton'), 'the old one-shape grid for every section must be gone');
 
-  console.log('PASS loading system: splash minimum + ring hand-off, cap-then-close arc, 200 ms rule, shell-owned chrome, one pending indicator, section blur + reveal, per-section skeleton geometry.');
+  console.log('PASS loading system: splash minimum + ring hand-off, cap-then-close arc, 200 ms rule, content-ready settle, background/stale requests ignored, data warming, shell-owned chrome, one pending indicator, section blur + reveal, per-section skeleton geometry.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

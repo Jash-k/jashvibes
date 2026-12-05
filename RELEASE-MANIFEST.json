@@ -1,10 +1,10 @@
 {
   "version": "11.0.0",
-  "release": "live-tv-manual-sources",
+  "release": "loading-and-switching-with-new-music",
   "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
   "verifiedOn": "2026-12-05",
   "verification": {
-    "sourceModules": 297,
+    "sourceModules": 298,
     "productionBuild": "passed",
     "standaloneStartupAndHealth": "passed",
     "fixtureBrowserViewports": [
@@ -321,8 +321,8 @@
       "sha256": "342f65f8debfc42d52dc3597b2de12196c2eb607c0436d1633d5e62f64f6a745"
     },
     "app/api/vault/route.js": {
-      "bytes": 1613,
-      "sha256": "1b52b40661975719b297a651bd182b1b852ba65d7b688408bd7161863da0efa4"
+      "bytes": 3268,
+      "sha256": "f6f862e77a91a6e67ede8450b65766bf0457b49cd994600f0b9924ab96dc8313"
     },
     "app/api/vixsrc/route.js": {
       "bytes": 2201,
@@ -378,7 +378,7 @@
     },
     "app/globals.css": {
       "bytes": 131116,
-      "sha256": "bf185da2fc4995c65eec9762226332e3ae9bdf0aef7812de6921000678d5e442"
+      "sha256": "5d2ed243327dd8f3d90c12cd82fd1b307d8cf390065889dad76688fea77555bb"
     },
     "app/layout.js": {
       "bytes": 2154,
@@ -437,8 +437,8 @@
       "sha256": "5b9540800305688030aaed6fe2392e52506815d185d763e8f97e131e4be8ff38"
     },
     "app/vault/page.js": {
-      "bytes": 16547,
-      "sha256": "23645e47a1bbecfec308c4367492299a5914760045536d0c7c6096afe130d364"
+      "bytes": 17780,
+      "sha256": "0b798a82f19f1143c1ad837261136e58e952c820e91690ee08d1de69401c464c"
     },
     "app/vault/vault-lens.css": {
       "bytes": 9877,
@@ -449,8 +449,8 @@
       "sha256": "a7666b006db981319d44b776e7cd7f2cc6ac70268f69b8a2b5d6e8c3a748a560"
     },
     "CHANGELOG.md": {
-      "bytes": 45483,
-      "sha256": "ff6ed4fcdba43ec392d73dcb54c3e17d6f25f2e2b00288ff850ac26bbbf46584"
+      "bytes": 48872,
+      "sha256": "3e1029c0878fad455d16191898e5241dd802f51dfe4d3f381d5a3c008e556520"
     },
     "components/admin/admin.css": {
       "bytes": 23182,
@@ -545,8 +545,8 @@
       "sha256": "15c0a7aa515f118b7dc77b0adc22dd16b8e945220ea461ee277944b10ee92581"
     },
     "components/extras/ExtrasApp.jsx": {
-      "bytes": 10577,
-      "sha256": "7c7afb6498be14b3e377ebbad0ee478b1a92c6db65923b4c02d03cac274c765f"
+      "bytes": 11089,
+      "sha256": "4b56230d5a18d253ca4ca8df9e438a9cc1e454e372d08a3e9bc5535fdede3ace"
     },
     "components/extras/SiteCover.jsx": {
       "bytes": 2867,
@@ -557,8 +557,8 @@
       "sha256": "e8597356c8ba53ae35f7322dc2cf5ddbd6d9c790f24ddf231599669699c68250"
     },
     "components/home/HomeClient.jsx": {
-      "bytes": 28125,
-      "sha256": "a6ab814887443810f52c1364788bc068956fe895d7ac6e7836d07d17e81b3c07"
+      "bytes": 29012,
+      "sha256": "f25dc885aa65f62e8c8f4e3557837d1fba24d16c0ca81c41b9c627ca23f4ad44"
     },
     "components/Icons.jsx": {
       "bytes": 5062,
@@ -573,8 +573,8 @@
       "sha256": "59b43c0b5d4373c7effdea0f6d4433e16f87c4b5a28c5a8857d0282bbb808a39"
     },
     "components/live/hooks/useAdminSession.js": {
-      "bytes": 623,
-      "sha256": "bccd4af20abbac48f32e5243f7c5f9bc673459c4f5f822532e08e16a3af84993"
+      "bytes": 723,
+      "sha256": "d4a35b0e3b071456daae2165cfed3c871eec918500f5305a4d1401e124a97424"
     },
     "components/live/hooks/useFavourites.js": {
       "bytes": 1014,
@@ -585,16 +585,16 @@
       "sha256": "7a876a28ebeee4019f0b351ae6574e0c2e201a06fad3f4e4a9db029ce91eb0cc"
     },
     "components/live/hooks/useLiveCatalogue.js": {
-      "bytes": 5215,
-      "sha256": "5e0ce232d01148b84d02baad003eef184d90e441200a1bdcac9c6d39ea58cc83"
+      "bytes": 8243,
+      "sha256": "628b67396ba3b85f7c4b65e54e5bc400a7a928d6959d7b94e0684ccd36d8c5fe"
     },
     "components/live/LivePage.jsx": {
       "bytes": 18508,
       "sha256": "7972d6c909f117b0e6629a88d25201f4c9465ac1f5d0b96e91c0ab56ea29d72e"
     },
     "components/live/Player.jsx": {
-      "bytes": 11306,
-      "sha256": "b03f1d8cf5521bf60a6c172e1999739a4102c578835ae9058c1dd3bfd518cffc"
+      "bytes": 9965,
+      "sha256": "3a06f964b011b7435dc38a5a6ccbcc4e897110656388845c4964efa649d7962a"
     },
     "components/LoadVeil.jsx": {
       "bytes": 1529,
@@ -605,36 +605,36 @@
       "sha256": "51deb6e9178f24b9d6450df3607b3a7c626b10e8887546dad23507cf195d0991"
     },
     "components/music/CanvasBits.jsx": {
-      "bytes": 6983,
-      "sha256": "d111a78816cfc6c39adbd58e479679040f0e05062523b87d8c9ae60b4c78ed8b"
+      "bytes": 7317,
+      "sha256": "ed0ddcaa283172e0c873b650498eb44cd280ba1fc7941674b713b63180de0e71"
     },
     "components/music/CanvasLibrary.jsx": {
-      "bytes": 8538,
-      "sha256": "522f7060e9a978ffe41ca5256b94f39c79f893ad0d4c997a10e5dc0ef4dff3f9"
+      "bytes": 9419,
+      "sha256": "891dc7715919d06ce5100fe42d14c22025e2c279a43cbc5d8377b1741e33bf8a"
     },
     "components/music/CanvasLyrics.jsx": {
       "bytes": 21365,
       "sha256": "8ac054d4e8817be33d4a626ab1ec8c1c598083afef4f6bca9d4116e3856415ea"
     },
     "components/music/music-canvas.css": {
-      "bytes": 35736,
-      "sha256": "72b1184e9b06a954ed9cf0c917c6bdb34e32b3f3b0bb50d0eb3ad46ec895036f"
+      "bytes": 36425,
+      "sha256": "a61cfb8925d479e7c0e20ddf3354c647812fd5bd4f27a6038ce6078f5f1fb9fd"
     },
     "components/music/MusicContext.jsx": {
       "bytes": 263,
       "sha256": "de3bd5a563e72587f0d43b45d03df3f807e85ba1b0af71691e30e7596ae1bcb7"
     },
     "components/music/MusicEngine.jsx": {
-      "bytes": 42528,
-      "sha256": "980ef6380cb8c33319377cb8a9e3893f39ae9444ada90709e1685d7fea06906d"
+      "bytes": 44346,
+      "sha256": "15c93ffcb29724412b06a3030564561b2b640c43378952d60bd1217e749af096"
     },
     "components/music/MusicProvider.jsx": {
       "bytes": 739,
       "sha256": "98ffe8652d294492b4fd971fd7e7bea9d13e826345f955d098848650ce0d23e1"
     },
     "components/music/MusicShell.jsx": {
-      "bytes": 19064,
-      "sha256": "283a5e191b049a6f7cb23cacf9c37ffbb1779a6e0408ed44d263af892e291638"
+      "bytes": 19233,
+      "sha256": "2a3e23ae36cda51c82da2744fac3f7ad9bd985ef94f4fb0da3426c9ba28d3f16"
     },
     "components/music/PocketLock.jsx": {
       "bytes": 6400,
@@ -701,8 +701,8 @@
       "sha256": "4c9c2a2301c4a6d0f40efd89f4550d82ff4a78837588cd477a66f122cf66cf87"
     },
     "components/SectionLink.jsx": {
-      "bytes": 3864,
-      "sha256": "905a3215ae541c33ff29b86d0e3996d2b56e47847a8353bf94a6b4a67eaea820"
+      "bytes": 4132,
+      "sha256": "52a5c440cd15513f593fe4b4fafb071c6e2543a5eb1ba5b15daff44246ccef90"
     },
     "components/SectionLoading.jsx": {
       "bytes": 1165,
@@ -777,8 +777,8 @@
       "sha256": "d5f060056ed0d62a40515d2ef4faf645f40c0c74f929d84b663441537da54862"
     },
     "docs/LIVE-TV.md": {
-      "bytes": 13243,
-      "sha256": "2d3350029b78c1e080ecf19ca4afa9caf3d903d497e70324482a41e53f2032b5"
+      "bytes": 13382,
+      "sha256": "6a0906dd8e7602339a0d1ff2cfb6e36e880746d3f5b8667e4d44b340ed2fac9f"
     },
     "docs/lyrics-lifecycle-fix.md": {
       "bytes": 4734,
@@ -793,8 +793,8 @@
       "sha256": "0c4956c4ca9d5077fb6e91d8e3a1cd5ffe114f61f949dc2f12bb9fdaeb049c66"
     },
     "docs/MUSIC-CANVAS.md": {
-      "bytes": 14448,
-      "sha256": "11c72889106133689ab7d687a60d1bac45dcd365a2159c9f14d3bb1d035db0b1"
+      "bytes": 14660,
+      "sha256": "43cc2a97cea263baeec25ea3e0982c80c6d2ea622a4216eab53ce890b1e5505e"
     },
     "docs/music-native-navigation.md": {
       "bytes": 2556,
@@ -841,8 +841,8 @@
       "sha256": "70c90a20208c5eb96b5ab563efa6c45567a02adb9ba193a207de12f9cc869360"
     },
     "hooks/useVisibleNavItems.js": {
-      "bytes": 2168,
-      "sha256": "df94d6b985f05c830113b941ddc8283eae2c7063f0b3748692731fae83113939"
+      "bytes": 2779,
+      "sha256": "015d9c8d9c2d908fa4463f5e93d141be96a07d5922f5fb76fc8d1b1d77a513be"
     },
     "hooks/useWatch.js": {
       "bytes": 11718,
@@ -981,8 +981,8 @@
       "sha256": "106fc862c06ef6a7b03ae150a3532e11e070b9602a3fdeca3394f7bdda56f6c3"
     },
     "lib/loadProgress.js": {
-      "bytes": 9677,
-      "sha256": "4204fcccbf5e38c6fa6ea4e4ec9b38f80e82a056ecbef2d92ab5e59cae8bcb46"
+      "bytes": 12850,
+      "sha256": "4f3c9f75006dd6609c379e5d3d3fd2a70cda24b6a2f96919b174674e1d9d7765"
     },
     "lib/lyricsController.js": {
       "bytes": 5826,
@@ -1005,12 +1005,12 @@
       "sha256": "d1f7f372cce73ba92044aa7df8545103f9d46292f367b9620dab54784906eab0"
     },
     "lib/musicApi.js": {
-      "bytes": 39568,
-      "sha256": "922ece668123ad8d6f3dff32f893f819c7448b9ddfa9f42ad9b5111d91048ab0"
+      "bytes": 46612,
+      "sha256": "efe5a00f3ad864368b7fe6a43660d3aa2e2f59991e5f6e7a40cbb102fd72d540"
     },
     "lib/musicCore.js": {
-      "bytes": 7980,
-      "sha256": "f3261bf96f888026bc6d81bcdfea3ea5f0fee048c8071063b2a5b9f2e9e27495"
+      "bytes": 8650,
+      "sha256": "2f45fcbd068dc85efaa4c46e4a426f2430df703b57860259cb68332779066da5"
     },
     "lib/musicPlaylistStore.js": {
       "bytes": 7087,
@@ -1116,6 +1116,10 @@
       "bytes": 4628,
       "sha256": "92c877d53ad0c5c6aaca60685fb82a031e1dcb6f67f1f5187aa26c299b58b291"
     },
+    "lib/sectionWarm.js": {
+      "bytes": 4916,
+      "sha256": "bd3f5e11d396f583c332376bd0c9895d3aa68e287304f7c541c870f96aefb2ac"
+    },
     "lib/selfApi.js": {
       "bytes": 2204,
       "sha256": "2de5bb247f66ef5e218c62a001c971c0b8172e5ea523f809ce0b31b4d0262625"
@@ -1205,8 +1209,8 @@
       "sha256": "fce9262ddc04450b373e926d05d5fea5d9b52b27f4181360f248a2943de419be"
     },
     "lib/vault.js": {
-      "bytes": 12926,
-      "sha256": "b73f12efca41c69e9ddeacda0e330d19f9a56ee2810243f45de215de7b949d35"
+      "bytes": 13190,
+      "sha256": "42ac290d823fad31289d306c80708657f4f209ad9e7b53e7018d4350e9658cb2"
     },
     "lib/vaultAdminCore.js": {
       "bytes": 7112,
@@ -1333,8 +1337,8 @@
       "sha256": "132109521ab348930ac2e83216aa4bef638314fe1442b21f31b04669e30d48d0"
     },
     "package.json": {
-      "bytes": 1905,
-      "sha256": "6c62155c84a65915a94737a811819ecaa7ce8949ba3cba1a16ae45ccf35b43c3"
+      "bytes": 1949,
+      "sha256": "2693350a299568942b94796a2345ccc1784cf71313b56b24f760c4034ea7d4a5"
     },
     "postcss.config.js": {
       "bytes": 83,
@@ -1489,8 +1493,8 @@
       "sha256": "98f78f825cbeec33f5bddc74cfa327f3c30a83d5f9450179541f2f4a41745ce7"
     },
     "scripts/test-loading-system.cjs": {
-      "bytes": 18478,
-      "sha256": "3472fc7999a294926320d5bd1e4b961a528ded79c606f5f203b24fd143331304"
+      "bytes": 27471,
+      "sha256": "298c73024ba7c6b4676f7a9ff8c0faa19675d9801183377a2bcad4d04a1e5643"
     },
     "scripts/test-lyrics-controller.cjs": {
       "bytes": 5465,
@@ -1505,24 +1509,28 @@
       "sha256": "1a604875ba6890e14a09bf5d5a7cec20dab83fe4f02524f106b0831f07e15600"
     },
     "scripts/test-music-browser.cjs": {
-      "bytes": 5481,
-      "sha256": "e5714e987ac01d233e54bcefc234fc357fec2839bff6e28392453e07f38c082c"
+      "bytes": 6559,
+      "sha256": "58c9bf077b441b46169e2f86c6ab338ecedc051494d57201eec3b5db4a637431"
     },
     "scripts/test-music-continuity-browser.cjs": {
-      "bytes": 3764,
-      "sha256": "e20d127b3cf6983412d2bb0575d73dda8d8b5e55355876d7f5b443f47c3780bc"
+      "bytes": 3864,
+      "sha256": "7687f1183ff47b9cd5555f48c3186a56100154216bc20e503ab1c2b7ae9838ce"
     },
     "scripts/test-music-focus-browser.cjs": {
-      "bytes": 5481,
-      "sha256": "fa66bc9fddde36cc5f8ccfbbe34e6167af708b7224959386e572b4b4ccc22218"
+      "bytes": 6583,
+      "sha256": "409eb77f6c5597046fe66943a9fa2b929096828bd7ef34a666d4c5a57ee4ef40"
     },
     "scripts/test-music-native-nav-browser.cjs": {
-      "bytes": 3848,
-      "sha256": "89281780e1431a80f70ea882e8e24a6a4d534396298e5fcca1774d1148eec217"
+      "bytes": 4099,
+      "sha256": "ab5fe92015a28b2e73344c65fd624291214b1035fb3bd35423f413fe2a3e6801"
     },
     "scripts/test-music-navigation.cjs": {
       "bytes": 1351,
       "sha256": "39176980b17c3ef4babae3fb712028e3dc06ea83b4d87f497401e67f61dcd2a3"
+    },
+    "scripts/test-music-new-releases.cjs": {
+      "bytes": 9422,
+      "sha256": "d144aede16cd7a93738d01baddb42508d30eadf9c88e4933e101901c490c97c2"
     },
     "scripts/test-music-pocket.cjs": {
       "bytes": 18745,

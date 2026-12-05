@@ -29,25 +29,6 @@ function Frame({ fill, children }) {
   return <div className={inner}>{children}</div>;
 }
 
-/** Logo, name and a spinner: what the viewer sees while a stream starts. */
-function Starting({ logo, name, note }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-40 grid place-items-center bg-black p-4 text-center">
-      <div className="flex flex-col items-center gap-2.5">
-        {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo} alt="" className="h-12 w-24 object-contain opacity-90 sm:h-14 sm:w-28" />
-        ) : (
-          <span className="text-3xl" aria-hidden="true">📺</span>
-        )}
-        <p className="max-w-[16rem] truncate text-sm font-black text-white">{name}</p>
-        <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-white/20 border-t-[#a893ff]" />
-        <p className="max-w-[18rem] text-[11px] font-semibold text-zinc-400">{note}</p>
-      </div>
-    </div>
-  );
-}
-
 export default function LivePlayer({
   logical,
   variantIdx = 0,
@@ -66,7 +47,6 @@ export default function LivePlayer({
   const variant = variants[variantIdx] || variants[0];
   const [resolved, setResolved] = useState(null);
   const [err, setErr] = useState(null);
-  const [ready, setReady] = useState(false);
   // null = still looking, [] = no other source has this channel.
   const [alternatives, setAlternatives] = useState(null);
   const gen = useRef(0);
@@ -86,7 +66,6 @@ export default function LivePlayer({
     fatalHandled.current = false;
     setErr(null);
     setResolved(null);
-    setReady(false);
     setAlternatives(null);
     try {
       const res = await fetch(`/api/live/resolve?channelId=${encodeURIComponent(variant.channelId)}`, { cache: 'no-store' });
@@ -110,15 +89,6 @@ export default function LivePlayer({
 
   useEffect(() => { resolve(); return () => { gen.current += 1; }; }, [resolve]);
 
-  // The starting card covers the player until its first frame (or its own
-  // error screen) is up — but never for longer than 15 s, so a stream that
-  // keeps retrying still shows what the player is doing.
-  useEffect(() => {
-    if (!resolved || ready) return undefined;
-    const timer = setTimeout(() => setReady(true), 15_000);
-    return () => clearTimeout(timer);
-  }, [resolved, ready]);
-
   const onFatal = useCallback((mapped) => {
     if (fatalHandled.current) return;
     fatalHandled.current = true;
@@ -141,7 +111,6 @@ export default function LivePlayer({
   }, [err, channelId, onPickAlternative]);
 
   const name = logical?.name || 'This channel';
-  const logo = logical?.logo || '';
   const sourceLabel = variant?.sourceLabel || 'Live';
 
   if (!variant) {
@@ -208,13 +177,11 @@ export default function LivePlayer({
     );
   }
 
-  if (!resolved) {
-    return (
-      <Frame fill={fill}>
-        <Starting logo={logo} name={name} note={`Starting ${sourceLabel}…`} />
-      </Frame>
-    );
-  }
+  // Nothing is drawn over a starting stream. The frame is black and the player's own
+  // poster (the channel's logo) is the only thing in it until the first frame or an
+  // error: the card this used to be — logo, name, spinner, a "Starting…" note — read
+  // as a second loading screen for something the viewer just asked to watch.
+  if (!resolved) return <Frame fill={fill}>{null}</Frame>;
 
   // `source.url` identifies the stream (source key, chrome, stats); the policy
   // resolves the actual playback URL. A per-channel key remounts the engine
@@ -242,12 +209,11 @@ export default function LivePlayer({
         pipOnHide
         onPrev={hasZap ? onPrev : undefined}
         onNext={hasZap ? onNext : undefined}
-        on={{ onFatal, onStatus: (next) => { if (next === 'ready' || next === 'error') setReady(true); } }}
+        on={{ onFatal }}
         liveBrowser={liveBrowser}
         liveStreams={streams}
         onPickLiveStream={onPickStream}
       />
-      {ready ? null : <Starting logo={logo} name={name} note={`Starting ${sourceLabel}…`} />}
     </Frame>
   );
 }
