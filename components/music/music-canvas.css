@@ -126,6 +126,11 @@ html.music-canvas-open body { padding: 0; }
 .mc-lyric-lines li.is-current { color:var(--mc-accent); background:linear-gradient(100deg,var(--mc-accent),var(--mc-violet)); background-clip:text; -webkit-text-fill-color:transparent; }
 .mc-lyric-lines button { font:inherit; text-align:left; line-height:inherit; color:inherit; background:none; border:0; padding:0; width:100%; min-height:44px; }
 .mc-lyric-lines li.is-plain { color:#d6dfe5; font-weight:500; }
+/* Word timing. The line is one gradient as it is sung; every word ahead of the voice keeps the
+   plain colour, so the highlight moves through the line instead of arriving at once. A word with
+   no span simply keeps the line's own colour, which is why this is a colour and not an opacity. */
+.mc-lyric-lines li.is-current .is-unsung { color:#a5b0bb; -webkit-text-fill-color:#a5b0bb; }
+.mc-lyric-lines li.is-current .is-sung { color:inherit; -webkit-text-fill-color:transparent; }
 .mc-lyrics footer { display:flex; align-items:center; justify-content:flex-end; gap:6px; min-height:44px; flex-wrap:wrap; }
 .mc-lyrics footer span { font-size:11px; color:var(--mc-muted); }
 /* The record list. One word of chrome ("Available") opens it; everything inside is symbols, titles

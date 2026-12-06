@@ -20,7 +20,7 @@ const assert = require('node:assert/strict');
   else if(p==='/api/music/playlists') data={items:[{id:'playlist1',title:'Tamil Mix',type:'playlist'}]};
   else if(p==='/api/music/album') data={item:{...album,songs:[song]}};
   else if(p==='/api/music/search') data={songs:[song],albums:[album],artists:[],playlists:[]};
-  else if(p==='/api/music/lyrics') data={syncedLyrics:'[00:00.00]Hey honey honey\n[00:10.00]கண்ணில் honey',plainLyrics:'Hey honey honey\nகண்ணில் honey',source:'lrclib',reason:'',wordTimed:false,language:{script:'tamil',label:'Tamil · தமிழ்'},info:{sourceLabel:'LRCLIB'},matched:{timing:'line'},others:[{source:'lrcred',script:'thanglish'}]};
+  else if(p==='/api/music/lyrics') data={syncedLyrics:'[00:00.00]Hey honey honey\n[00:10.00]கண்ணில் honey',plainLyrics:'Hey honey honey\nகண்ணில் honey',source:'lrcred',reason:'',wordTimed:true,words:[{time:0,text:'Hey honey honey',spans:[{at:0,text:'Hey'},{at:1,text:'honey'},{at:2,text:'honey'}]},{time:10,text:'கண்ணில் honey',spans:[{at:10,text:'கண்ணில்'},{at:11,text:'honey'}]}],language:{script:'tamil',label:'Tamil · தமிழ்'},info:{sourceLabel:'lrc.red'},matched:{timing:'word'},others:[{source:'lrclib',script:'thanglish'}]};
   else if(p==='/api/music/song') data={item:{...song,streamUrls:{}}};
   await route.fulfill({json:data});
  });
@@ -48,7 +48,11 @@ const assert = require('node:assert/strict');
  // The words say what they are: the script, the source, the timing. A panel that shows English
  // in the Tamil slot without saying so is the bug this line exists to catch.
  const provenance=(await page.locator('.mc-lyric-provenance').innerText()).replace(/\s+/g,' ');
- assert.ok(/tamil/i.test(provenance)&&/lrclib/i.test(provenance)&&/line timing/i.test(provenance),'the lyrics announce their script, source and timing: '+provenance);
+ assert.ok(/tamil/i.test(provenance)&&/lrc\.red/i.test(provenance)&&/word timing/i.test(provenance),'the lyrics announce their script, source and timing: '+provenance);
+ // A word-timed record sings the current line word by word. The fixture's first line starts at
+ // 00:00, so with the song at rest the whole line is already sung; the second line's words are
+ // wrapped in spans too, which is what the highlight moves through.
+ assert.ok(await page.locator('.mc-lyric-lines li.is-current .is-sung').count()>0,'the current line is split into sung words');
  // Focus is asked for, never assumed: the two-column screen is what a bare /music opens.
  // Desktop enters and leaves focus with the glyph. Mobile has no glyph: the Library button
  // reopens the sheet, and the sheet covers the player, so it is closed again before the

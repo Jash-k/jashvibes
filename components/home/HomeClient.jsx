@@ -84,6 +84,7 @@ function MatchDialog({ item, onClose, onMatched }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="themoviedb.org/movie/1132687 or tt0133093"
+            aria-label="TMDB link or IMDb id to link this poster to"
             autoFocus
             className="jv-input"
           />

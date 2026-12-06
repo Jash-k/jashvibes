@@ -117,6 +117,22 @@ export default function CanvasLyrics({ music, look, update, full, onExpand, onSe
     return synced.length ? synced : String(music.lyrics || '').split(/\r?\n/).filter(Boolean).map((text) => ({ text, time: null }));
   }, [key, music.lyricsData, music.lyrics]);
 
+  /**
+   * The record's word timing, when it has any. It is indexed by the line's own start time and
+   * its text, because the stage parses `syncedLyrics` and the words arrive separately — a line
+   * is only given words when both agree on its time and its words.
+   */
+  const wordLines = useMemo(() => {
+    const data = music.lyricsData;
+    if (!data || data.loadedFor !== key || !Array.isArray(data.words)) return null;
+    const map = new Map();
+    for (const line of data.words) {
+      if (!line || !Array.isArray(line.spans) || !line.spans.length) continue;
+      map.set(`${Math.round(Number(line.time) * 100)}`, line.spans);
+    }
+    return map.size ? map : null;
+  }, [key, music.lyricsData]);
+
   const ownLines = useMemo(() => (saved ? linesFrom(saved.syncedLyrics || saved.plainLyrics || '') : []), [saved]);
   const lines = ownLines.length ? ownLines : providerLines;
   const synced = lines.length > 0 && lines[0].time != null;
@@ -341,7 +357,16 @@ export default function CanvasLyrics({ music, look, update, full, onExpand, onSe
                 </div>
               </div>
             ) : (
-              <ol className="mc-lyric-lines" style={{ '--mc-lyric-size': `${look.size}px` }}>{lines.map((line, i) => <li key={`${key}:${i}`} ref={i === index ? current : null} className={!synced ? 'is-plain' : i === index ? 'is-current' : i < index ? 'is-past' : 'is-future'}>{synced ? <button type="button" onClick={() => { music.seekTo(Math.max(0, line.time - look.offset)); setFollowing(true); }} aria-label={`Seek to ${line.text}`}>{line.text}</button> : <span>{line.text}</span>}</li>)}</ol>
+              <ol className="mc-lyric-lines" style={{ '--mc-lyric-size': `${look.size}px` }}>{lines.map((line, i) => <li key={`${key}:${i}`} ref={i === index ? current : null} className={!synced ? 'is-plain' : i === index ? 'is-current' : i < index ? 'is-past' : 'is-future'}>{synced ? <button type="button" onClick={() => { music.seekTo(Math.max(0, line.time - look.offset)); setFollowing(true); }} aria-label={`Seek to ${line.text}`}>{
+                // A word-timed record sings the line word by word. The clock is the same one the
+                // line highlight uses, so the two can never disagree about where the song is.
+                (() => {
+                  const spans = i === index ? wordLines?.get(`${Math.round(Number(line.time) * 100)}`) : null;
+                  if (!spans) return line.text;
+                  const at = music.currentTime + look.offset;
+                  return spans.map((span, j) => <span key={j} className={span.at <= at ? 'is-sung' : 'is-unsung'}>{span.text}{j < spans.length - 1 ? ' ' : ''}</span>);
+                })()
+              }</button> : <span>{line.text}</span>}</li>)}</ol>
             )}
       {pasting ? (
         <div className="mc-lyric-paste">

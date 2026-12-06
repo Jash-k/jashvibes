@@ -103,6 +103,11 @@ export default function CommandPalette({ open, onClose }) {
     <div
       className="fixed inset-0 z-[200] flex items-start justify-center bg-black/80 p-3 pt-12 backdrop-blur-md sm:p-6 sm:pt-20"
       onClick={() => onClose(false)}
+      // The palette is a modal search: assistive tech has to be told it opened, and that it is
+      // the thing in front of the page it covers.
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search"
     >
       <div
         className="w-full max-w-2xl overflow-hidden rounded-3xl border border-white/15 bg-zinc-950/95 shadow-[0_25px_70px_rgba(0,0,0,0.85)] backdrop-blur-2xl transition-all"
@@ -116,6 +121,7 @@ export default function CommandPalette({ open, onClose }) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDownList}
             placeholder="Search Movies, Series, Live TV, Music... (↑↓ to navigate, ↵ to open)"
+            aria-label="Search movies, series, Live TV and music"
             className="w-full bg-transparent text-sm font-semibold text-white placeholder-zinc-500 outline-none sm:text-base"
           />
           <kbd className="hidden rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-bold text-zinc-400 sm:inline-block">

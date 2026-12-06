@@ -4,7 +4,7 @@ import { lyricRequestMetadata, LYRICS_MATCH_VERSION } from '@/lib/lyricsMatch';
 import { lookupLyrics } from '@/lib/lyricsEngine';
 import { parseTtml } from '@/lib/lyricsSources';
 import { detectScript, SCRIPT_LABEL } from '@/lib/lyricsLang';
-import { isPickable, sourceById } from '@/lib/musicSources';
+import { WIRED_LYRICS_SOURCES } from '@/lib/musicSources';
 import { readLyricsOverride, readLyricsCache, writeLyricsCache, saveLyricsOverride, deleteLyricsOverride, lyricsSongKey } from '@/lib/lyricsStore';
 import { recordAction } from '@/lib/adminAudit';
 import LyricsOverride from '@/models/LyricsOverride';
@@ -127,7 +127,11 @@ async function resolveBundle({ song, title, artist, album, duration, exclude = '
       failures: looked.failures,
       ms: looked.ms,
     };
-    if (entry.result || entry.list.length) {
+    // Only a real answer is remembered, and a "nothing" is only a verdict when every source
+    // actually answered: a lookup where one source timed out says nothing about the song, and
+    // caching it (even for the 12-hour miss window) is the "works sometimes" bug in slow motion.
+    const complete = !(looked.failures || []).some((item) => item.outcome === 'error');
+    if (entry.result || (entry.list.length && complete)) {
       writeBundle(key, entry);
       writeLyricsCache(song, {
         status: entry.result ? 'ok' : 'none', payload: entry.result, reason: entry.reason || '',
@@ -195,6 +199,22 @@ function listRow(record, wanted = {}, chosen = null) {
   };
 }
 
+/* ── the picked record's word timing ──────────────────────────────────
+ *
+ * `LyricsOverride` is plain and synced text; word timing is a richer shape and only the
+ * provider has it. It is kept in process, keyed by the same song key, for as long as the app
+ * runs: a restart costs a re-lookup, never a wrong answer, and the words themselves are still
+ * saved in the database either way.
+ */
+const PICKED_WORDS = new Map();
+const PICKED_WORDS_LIMIT = 200;
+function rememberWords(key, record) {
+  if (!key) return;
+  if (PICKED_WORDS.size >= PICKED_WORDS_LIMIT) PICKED_WORDS.delete(PICKED_WORDS.keys().next().value);
+  PICKED_WORDS.set(key, { source: record.source, words: record.words, wordTimed: true });
+}
+function readWords(key) { return key ? PICKED_WORDS.get(key) || null : null; }
+
 /* ── owner check (unchanged) ─────────────────────────────────────────────── */
 
 const accessToken = (password = '') => crypto.createHash('sha256').update(`jash-theatre:${password}`).digest('hex');
@@ -239,6 +259,7 @@ export async function POST(request) {
 
     if (body.action === 'clear') {
       const before = await LyricsOverride.findOne({ key }).lean().catch(() => null);
+      PICKED_WORDS.delete(key);
       const removed = await deleteLyricsOverride(key);
       if (removed) {
         await recordAction({
@@ -270,6 +291,13 @@ export async function POST(request) {
     const note = `Chosen from ${source} record ${recordId} — ${normalize(record.title || '')}`
       + `${record.artist ? ` · ${normalize(record.artist)}` : ''}${record.script ? ` · ${record.script}` : ''}`;
     await saveLyricsOverride(song, { plainLyrics: record.plainLyrics, syncedLyrics: record.syncedLyrics, note: note.slice(0, 400), origin: 'user' });
+    // The record's own word timing is kept beside the saved words — the override document holds
+    // text only, so without this a word-timed record lost its per-word highlight the moment it
+    // was chosen by hand, which is the one thing choosing it by hand is for.
+    if (Array.isArray(record.words) && record.words.length) rememberWords(key, record);
+    else PICKED_WORDS.delete(key);
+    // The remembered lookup for this song described the record *before* the choice.
+    bundles.delete(key);
     const after = await LyricsOverride.findOne({ key }).lean().catch(() => null);
     await recordAction({
       area: 'lyrics', action: 'lyrics.choose', targetModel: 'LyricsOverride',
@@ -319,9 +347,18 @@ async function fetchRecord(source, recordId, song = {}) {
       }).join('\n');
       return {
         source, isrc: recordId, title: song.title, artist: song.artist, album: song.album, duration: Number(song.duration) || 0,
-        synced: true, wordTimed: parsed.words.length > 0, script: 'tamil',
+        synced: true, wordTimed: parsed.words.length > 0,
+        // The words read as read, exactly like every other provider: this said `'tamil'` on the
+        // strength of the document's xml:lang, which is the mistake the engine exists to avoid —
+        // lrc.red's transliterated Apple text is latin, and labelling it Tamil put Tanglish in
+        // the Tamil tier for every record chosen by hand.
+        script: detectScript(parsed.lines.map((line) => line.text).join('\n')),
         plainLyrics: parsed.lines.map((line) => line.text).join('\n'),
         syncedLyrics: lrc,
+        // The word spans travel with the record. Without them a record fetched by id carried
+        // `wordTimed: false`, so a record chosen by hand — the only way to reach lrc.red's
+        // timing by hand — answered as line-timed and the highlight was silently dropped.
+        words: parsed.words,
       };
     }
     // Every other source is reproduced by asking it for this song and taking the row whose key
@@ -358,6 +395,9 @@ export async function GET(request) {
   const wantsCandidates = searchParams.get('candidates') === '1';
   const forced = String(searchParams.get('source') || '').trim().toLowerCase();
   const song = { title, artist, album, duration, id };
+  // One key for every branch of this request: the override lookup, the picked record's word
+  // timing, and the scope of a refusal.
+  const songKey = lyricsSongKey(song);
 
   const metadata = lyricRequestMetadata({ title, artist, album, duration });
   const wanted = { title: metadata.title, artist: metadata.artist, album: metadata.album, duration: metadata.duration };
@@ -392,8 +432,20 @@ export async function GET(request) {
   /* the owner's own lyrics win before anything is asked of a provider */
   const override = (!force && (title || id)) ? await readLyricsOverride(song) : null;
 
-  /* pinned source: what the picker's choice applies */
-  if (forced && forced !== 'auto') {
+  /* No title, no lookup. `id` is the music catalogue's own track id, not a
+   * lyrics provider's record id, so a request that carried only an id used to fall through to
+   * `lookupLyrics({title: undefined})` and answer 200 with an unrelated record. The saved
+   * override above is the one thing an id alone can be answered with. */
+  if (!override && !title) {
+    return json({ lyrics: '', plainLyrics: '', syncedLyrics: '', instrumental: false, source: 'none',
+      reason: 'missing-metadata', message: MESSAGES['missing-metadata'], retryable: false });
+  }
+
+  /* `inst` and `user` were the admin panel's two special sources. Both are answered here so the
+   * panel keeps working, and an unknown or unwired source id is refused instead of being
+   * silently answered with the automatic record — the dead branch used to validate the id and
+   * then fall through to exactly that. */
+  if (forced && forced !== 'auto' && !WIRED_LYRICS_SOURCES.includes(forced)) {
     if (forced === 'inst') {
       return json({ lyrics: '', plainLyrics: '', syncedLyrics: '', instrumental: true, source: 'inst', applied: 'none' });
     }
@@ -405,18 +457,23 @@ export async function GET(request) {
         applied: override.syncedLyrics ? 'synced' : 'plain', matched: null, matchVersion: LYRICS_MATCH_VERSION,
       });
     }
-    if (!isPickable(forced) || !sourceById(forced)?.group) {
-      return json({ lyrics: '', plainLyrics: '', syncedLyrics: '', source: forced, applied: 'none', message: 'That source is not wired in this app.' });
-    }
+    return NextResponse.json(
+      { lyrics: '', plainLyrics: '', syncedLyrics: '', source: forced, applied: 'none', reason: 'unwired-source',
+        message: 'That source is not wired in this app.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
   /* default: owner's lyrics, then the remembered answer, then every source */
   try {
     if (override) {
+      const picked = readWords(songKey);
       return json({
         lyrics: override.plainLyrics || override.syncedLyrics, plainLyrics: override.plainLyrics || '',
         syncedLyrics: override.syncedLyrics || '', instrumental: false, source: 'user', sourceUrl: '',
-        words: undefined, wordTimed: false,
+        // Present only when the record that was chosen carried word timing in this process.
+        words: picked?.words, wordTimed: Boolean(picked?.wordTiming || picked?.words?.length),
+        pickedFrom: picked?.source || '',
         language: { script: detectScript(override.plainLyrics || override.syncedLyrics || ''), label: '', declared: '' },
         matched: { note: override.note || '', origin: override.origin, tier: 'user' },
         matchVersion: LYRICS_MATCH_VERSION, cached: false,

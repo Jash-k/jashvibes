@@ -1,6 +1,6 @@
 {
   "version": "11.0.0",
-  "release": "tamil-lyrics-live-glass",
+  "release": "repo-audit-fixes",
   "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
   "verifiedOn": "2026-12-05",
   "verification": {
@@ -221,8 +221,8 @@
       "sha256": "779a8a9ee5567f90935ab487cc3252e3c81d77e5f3cfb3e0234de91561a4eca5"
     },
     "app/api/music/lyrics/route.js": {
-      "bytes": 23862,
-      "sha256": "425cd735cace834b113d6ee2d42228fbed60d387f882b7ae350c0c8a107856f9"
+      "bytes": 27709,
+      "sha256": "d187ec2a212319f35c914f171e1e0ae52df31331e394aae662b7b5d3b8f8e47e"
     },
     "app/api/music/new/route.js": {
       "bytes": 778,
@@ -453,8 +453,8 @@
       "sha256": "a7666b006db981319d44b776e7cd7f2cc6ac70268f69b8a2b5d6e8c3a748a560"
     },
     "CHANGELOG.md": {
-      "bytes": 54055,
-      "sha256": "155e5b97a0f96096c71c749acfd18ee39a496b1d21ba093f4ce650ea2c488abb"
+      "bytes": 57569,
+      "sha256": "9f518f9f4562af6bf844248bb58c7605ef16f48c63f98e732b0bf97f38da69af"
     },
     "components/admin/admin.css": {
       "bytes": 23182,
@@ -537,8 +537,8 @@
       "sha256": "5680165fa83117a76b6e1c0007642c317781df57d91f2dc4d2f9128eeb925a4a"
     },
     "components/CommandPalette.jsx": {
-      "bytes": 11167,
-      "sha256": "1ce25c15cc5a37b0e0e708eed11602eaa61a35a943554177528a9cb8585b292a"
+      "bytes": 11450,
+      "sha256": "cba6ec974cd4416ad8674c1f9af2617f1e928ee7ee029037522630d185821e6c"
     },
     "components/EmbedSiteLinks.jsx": {
       "bytes": 1971,
@@ -561,8 +561,8 @@
       "sha256": "e8597356c8ba53ae35f7322dc2cf5ddbd6d9c790f24ddf231599669699c68250"
     },
     "components/home/HomeClient.jsx": {
-      "bytes": 29012,
-      "sha256": "f25dc885aa65f62e8c8f4e3557837d1fba24d16c0ca81c41b9c627ca23f4ad44"
+      "bytes": 29081,
+      "sha256": "e3de07dc2867f0d73e6197fa213e6b776a77f1428b35d69b9061a93ae244d16d"
     },
     "components/Icons.jsx": {
       "bytes": 5062,
@@ -617,12 +617,12 @@
       "sha256": "891dc7715919d06ce5100fe42d14c22025e2c279a43cbc5d8377b1741e33bf8a"
     },
     "components/music/CanvasLyrics.jsx": {
-      "bytes": 22971,
-      "sha256": "210cd825a41771332753e2956af4983c4ccbeb48a18c1eadfbf11e7ecaf69fdb"
+      "bytes": 24317,
+      "sha256": "3469b965e64f4afdd7872753c3962bd232cf92611bc0fe3e58ca5ab5df34d9c7"
     },
     "components/music/music-canvas.css": {
-      "bytes": 37277,
-      "sha256": "793d9924a139a5e4ba4e4d8bde914772a87003292c0d182d75b851a284dd4cdf"
+      "bytes": 37759,
+      "sha256": "1fbaa196cc9786f734b69b46fdebf430351c7ee4a1aac66252adcb0a56defe6b"
     },
     "components/music/MusicContext.jsx": {
       "bytes": 263,
@@ -909,8 +909,8 @@
       "sha256": "8dddb650e37f4fc2ac9f091e0dc2fc4bad1862914592d851f0f8213ff237e3cb"
     },
     "lib/dbMaintenance.cjs": {
-      "bytes": 26487,
-      "sha256": "4cffdb159a1dd908875a0be12e3155e43b5bd2dfcc8187c993f8e8c0c6ed3d7d"
+      "bytes": 27342,
+      "sha256": "201dc7cd08124877ba855270edd60731486fc166994e302760d9a3046e10e5ec"
     },
     "lib/embedSites.js": {
       "bytes": 2914,
@@ -993,8 +993,8 @@
       "sha256": "f9894a08803925547ab9611f30fb6deb77db45eb149c1b136fc87b3a8d14485d"
     },
     "lib/lyricsEngine.js": {
-      "bytes": 10769,
-      "sha256": "cf59fb5ea55d896e018a0832263dc04cee9baf9d98f99a2b6d801511f05ca626"
+      "bytes": 11893,
+      "sha256": "ffdcbfc5436e899b1761200999d4ac3f5defac09385e1da02b06b0f08ae3f088"
     },
     "lib/lyricsLang.js": {
       "bytes": 5882,
@@ -1349,12 +1349,12 @@
       "sha256": "f0fccd2884427f129d15ca60c41c0c30341e5a5c0d0d26138d35f8f65a615749"
     },
     "package-lock.json": {
-      "bytes": 92171,
-      "sha256": "132109521ab348930ac2e83216aa4bef638314fe1442b21f31b04669e30d48d0"
+      "bytes": 98431,
+      "sha256": "e2d0cd72a5808dc8322f6c8468047acf14a90efc570ff797220a3af61f220a9a"
     },
     "package.json": {
-      "bytes": 2029,
-      "sha256": "b76052ff0e7b28c7ce1cf3d7ea7ec7905e84917b5c2a48186239283e530d09e6"
+      "bytes": 2069,
+      "sha256": "f9f744adf48bd33e3386abd4ac2a285b56b79d1e26edc0bf8385e1b8bb3f17fc"
     },
     "postcss.config.js": {
       "bytes": 83,
@@ -1500,6 +1500,10 @@
       "bytes": 19609,
       "sha256": "060a77edf5feb571a66b9c78f22a7762868058cd5c4161da6f5dee631adf3401"
     },
+    "scripts/test-db-maintenance.cjs": {
+      "bytes": 3105,
+      "sha256": "c540c662d9e34e34fde256c8bdbd7487442fb8af26e1f0ec9df7aadb0ce5865a"
+    },
     "scripts/test-extras-covers.cjs": {
       "bytes": 2011,
       "sha256": "6f8b757cb52b44c2b7d9cc72908726c1ef3bb22e2a90e3f4a44c29501ebda933"
@@ -1521,16 +1525,16 @@
       "sha256": "58c15da9e999ec63d49912916d81bc2638eb0f4f340229240da22b614d630355"
     },
     "scripts/test-lyrics-languages.cjs": {
-      "bytes": 8488,
-      "sha256": "8481125359f7cd9c8b7bdba46299856d6f08c516714cadacce596edfa411755e"
+      "bytes": 8774,
+      "sha256": "fbffb13af4e848013b2a8a71c2212f840eacc74e218ac6a6991277d2400c3ba2"
     },
     "scripts/test-lyrics-pipeline.cjs": {
-      "bytes": 22824,
-      "sha256": "b2d6eafd24f6db3a941349ac6a5bfef6e1e75cd63a7dbee3390d2e82d03484b6"
+      "bytes": 23391,
+      "sha256": "95d477641795403af5789231254016d2f1630e63d713a0cd9423ee39461bd401"
     },
     "scripts/test-music-browser.cjs": {
-      "bytes": 7195,
-      "sha256": "6a6a2849689d3d819092cdfbb9ac712cfda4c66b1bd45dd1c2a245b8652e6822"
+      "bytes": 7803,
+      "sha256": "96881b38a6bfe686eac2ac04ef6edd0d13c182d9c0c9f9703ba7c917799824b4"
     },
     "scripts/test-music-continuity-browser.cjs": {
       "bytes": 3864,

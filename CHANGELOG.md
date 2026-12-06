@@ -1,3 +1,57 @@
+## Repo audit: the lyrics stage's real bugs, a dangerous db:clean, and a clean dependency tree (2026-12-05)
+
+A full pass over the tree — every test, every route, the maintenance tool, the browser at seven
+viewports. Six real defects, all fixed and each with a check that fails if it comes back.
+
+### The lyrics stage
+
+- **Recording was not part of the score.** `scoreRecord` added up timing (60), language (30),
+  duration and source, and `rankRecords` only sorted on `same` *afterwards*. An edit with word
+  timing scored 60 where the real song held plainly scored 0, so "another recording" outranked
+  "the recording" — the exact failure the matcher exists to prevent. `same` is now worth 1000
+  and decides the sort before anything else.
+- **The record list contradicted the stage.** It sorted by score, so *Vaathi Coming* listed the
+  English/Tanglish records above the Tamil one while the stage played Tamil. The list now sorts
+  by the same language order the pick uses: Tamil → Tanglish → English.
+- **A Tamil record of another edit blocked the Tanglish record of this one.** The tier search
+  filtered by `same` one tier at a time and returned on the first hit; it now filters `same`
+  first, then picks the best tier.
+- **`?id=` answered with a stranger's lyrics.** `/api/music/lyrics?id=<trackId>` fell through to
+  `lookupLyrics({title: undefined})` and returned 200 with an unrelated record. A request with no
+  title now answers `missing-metadata`, except for a saved override, which an id alone can serve.
+- **`?source=` was dead code.** It validated the id and then fell through to the automatic answer
+  anyway. `inst`/`user` still work; anything else is now a 400 instead of a silent substitution.
+- **A lookup with a timed-out source was cached as "no lyrics".** A miss is only a verdict when
+  every source answered; otherwise nothing is written.
+- **A record chosen by hand lost its word timing.** `fetchRecord('lrcred')` never attached the
+  parsed word spans, so the one route to a word-timed record answered `wordTimed: false`. It now
+  carries them, keeps them beside the saved words, and clears them when the choice is cleared.
+  `fetchRecord` also labels the script by reading the words instead of assuming Tamil.
+- **The stage never rendered word timing** — it promised per-word highlight and highlighted per
+  line. The current line is now split into sung/unsung words off the same clock as the line
+  highlight, and `test-music-browser` asserts it at four viewports.
+
+### The maintenance tool
+
+- **`db:clean -- --drop lyricsoverrides` would have deleted the owner's lyrics.** The audit's
+  list of "collections the app uses" had none of the Mongoose models, so `lyricsoverrides`,
+  `lyricscaches`, `adminactions` and `vaultoverrides` were reported as *"unknown — the app never
+  reads it"* and offered as droppable. All model collections are now known, `media` is legacy-only
+  (not both), and `scripts/test-db-maintenance.cjs` fails if a model is ever added without it.
+
+### Dependencies
+
+- **`next` 16.3.8 → 16.5.0.** `npm audit` was reporting 4 advisories including RCE-in-image-
+  optimisation; `npm install next@16.5.0` brings the tree to **0 vulnerabilities**. Build and the
+  full suite pass on 16.5.0.
+
+### Accessibility
+
+- The command palette announced nothing: it is now `role="dialog" aria-modal="true"` with a
+  labelled search field. The poster-link input and the palette input were unlabelled.
+
+`npm run verify` is now **67 checks** (was 64), all passing.
+
 ## Tamil lyrics first, then Tanglish, then English — and the Live page in glass (2026-12-05)
 
 Two of the owner's four asks from the same brief; the mobile search button is the

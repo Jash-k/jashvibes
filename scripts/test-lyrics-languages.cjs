@@ -103,7 +103,10 @@ const load = async (file) => import(pathToFileURL(path.join(process.cwd(), 'lib'
   assert.deepEqual(parseTtml('<html>not ttml</html>'), { lines: [], words: [], lang: '' });
 
   /* ── what the stage is told it is showing ───────────────────────────────── */
-  const info = describeRecord(ranked[0]);
+  // The list now reads in the owner's language order, so its head is the Tamil record; the
+  // label test is about `describeRecord` naming a provider, so it asks for a specific record
+  // rather than for whichever one happens to sort first.
+  const info = describeRecord(ranked.find((record) => record.source === 'lrcred'));
   assert.equal(info.sourceLabel, 'lrc.red');
   assert.equal(info.timing, 'word');
   assert.equal(info.fallback, false);

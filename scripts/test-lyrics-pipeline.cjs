@@ -161,8 +161,15 @@ const load=p=>import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(
   'the list reads the same lookup the stage does, so a song costs one lookup');
  assert.ok(route.includes("const busy = bundle.reason === 'provider-error'")&&route.includes('busy, stale: busy,'),
   'a source outage is reported as busy, with the answer that was remembered for the song');
- assert.ok(route.includes('if (entry.result || entry.list.length) {')&&route.includes('const poisoned ='),
+ assert.ok(route.includes('if (entry.result || (entry.list.length && complete)) {')&&route.includes('const poisoned ='),
   'only what was found is remembered, and a miss recorded during an outage is not a verdict');
+ // A lookup where a source timed out is not a fact about the song: it is not written at all.
+ assert.ok(route.includes("const complete = !(looked.failures || []).some((item) => item.outcome === 'error')"),
+  'a "nothing here" is only cached when every source actually answered');
+ // A record chosen by hand keeps its word timing, or the highlight is lost on the one record
+ // that has it.
+ assert.ok(route.includes('PICKED_WORDS')&&route.includes('rememberWords(key, record)'),
+  'a picked record keeps its word timing beside the saved words');
  assert.ok(route.includes("searchParams.get('candidates') === '1'")&&route.includes("searchParams.get('reload') === '1'"),
   'the list asks for candidates, and a reload skips the remembered provider answer');
  assert.ok(route.includes('savedId'),'the list must mark the record the saved choice came from');
@@ -240,5 +247,5 @@ const load=p=>import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(
  assert.ok(post.includes('lyricsSnapshot'),'the audit entry must carry the before and after lyrics');
  assert.ok(post.includes('isAuthorized(request)'),'writing lyrics is an owner action');
 
- console.log('Lyrics pipeline: five sources wired in rank order (lrc.red, BetterLyrics, LRCLIB, KuGou, YouTube Music), the Tamil → Tanglish → English rule in the engine, one lookup per song, saved choices and audit, admin gate and screen recovery, the record list and the picker write, all passed. (Tiered acceptance with the catalogue-suffix tier, decorations stripped but never M/F, Live or language markers, album-less matching, rejection reasons, retrieval variants, ranking, stable cache keys, single-source wiring, the measured question order (title, then the artist narrows, then one free-text), the merged list that covers, store, admin gate and screen recovery, plus the record list (every candidate collected, one word of chrome, rows that only mark a choice, a tick that writes it, no printed wording, and a list that renders inside the panel on every screen) all passed.');
+ console.log('PASS lyrics pipeline: five sources wired in rank order (lrc.red, BetterLyrics, LRCLIB, KuGou, YouTube Music), the Tamil → Tanglish → English rule in the engine, one lookup per song, saved choices and audit, admin gate and screen recovery, the record list and the picker write, all passed. (Tiered acceptance with the catalogue-suffix tier, decorations stripped but never M/F, Live or language markers, album-less matching, rejection reasons, retrieval variants, ranking, stable cache keys, single-source wiring, the measured question order (title, then the artist narrows, then one free-text), the merged list that covers, store, admin gate and screen recovery, plus the record list (every candidate collected, one word of chrome, rows that only mark a choice, a tick that writes it, no printed wording, and a list that renders inside the panel on every screen) all passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});
