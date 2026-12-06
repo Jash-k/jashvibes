@@ -1,19 +1,7 @@
 import { createHash } from 'node:crypto';
-import { gzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import { NextResponse } from 'next/server';
 import { summarizeVault } from '@/lib/vaultSummary';
 import { loadVault } from '@/lib/vault';
-
-const gzipAsync = promisify(gzip);
-const GZIP_MIN_BYTES = 1024;
-/**
- * ETag -> gzipped body. The summary is megabytes of JSON and the same catalogue is asked for
- * on every Vault visit, so the compressed bytes are kept for as long as the content they
- * belong to is current (one catalogue, one entry).
- */
-const compressed = globalThis.__jashVaultGzip || new Map();
-globalThis.__jashVaultGzip = compressed;
 
 /**
  * GET /api/vault — the Movie Vault catalogue.
@@ -23,11 +11,17 @@ globalThis.__jashVaultGzip = compressed;
  * the GitHub raw fetch happens server-side at most once per ~30 min
  * (see lib/vault.js).
  *
- * The summary is several megabytes, so it is sent gzipped when the client accepts it and
- * carries a weak ETag: a client that already has the catalogue revalidates with
- * `If-None-Match` and gets a bodyless 304 instead of downloading the same list again.
- * Nothing is stored by the browser (`no-store`) — the page keeps its own session copy and
- * uses the ETag only to avoid the transfer.
+ * The summary is several megabytes, so it carries a weak ETag: a client that already has
+ * the catalogue revalidates with `If-None-Match` and gets a bodyless 304 instead of
+ * downloading the same list again. Nothing is stored by the browser (`no-store`) — the page
+ * keeps its own session copy and uses the ETag only to avoid the transfer.
+ *
+ * Compression is left to the server. This route used to gzip the body itself and declare
+ * `Content-Encoding: gzip`, and Next's own compression middleware — which decides purely on
+ * Content-Type and never looks at an existing Content-Encoding — gzipped it again. The browser
+ * then decompressed exactly once, as the header promised, and handed JavaScript a body that
+ * was still gzip: `Unexpected token '\u001f'`. Both this route and /api/live/channels served
+ * corrupt payloads on every request that asked for gzip, which is every browser.
  */
 export const dynamic = 'force-dynamic';
 
@@ -51,15 +45,8 @@ export async function GET(request) {
     if (request.headers.get('if-none-match') === etag) {
       return new NextResponse(null, { status: 304, headers });
     }
-    if (body.length >= GZIP_MIN_BYTES && /\bgzip\b/i.test(request.headers.get('accept-encoding') || '')) {
-      let gz = compressed.get(etag);
-      if (!gz) {
-        gz = await gzipAsync(body);
-        compressed.clear();
-        compressed.set(etag, gz);
-      }
-      return new NextResponse(gz, { status: 200, headers: { ...headers, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' } });
-    }
+    // `body` (not the Buffer) so the bytes handed to the client are exactly the JSON that
+    // the ETag was taken over — no encoding step of our own for the server to encode again.
     return new NextResponse(body, { status: 200, headers: { ...headers, 'Content-Type': 'application/json' } });
   } catch (error) {
     return NextResponse.json(

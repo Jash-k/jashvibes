@@ -1,5 +1,3 @@
-import { gzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/db';
 import LiveChannel from '@/models/LiveChannel';
@@ -11,8 +9,6 @@ import { MANUAL_SOURCE, clientSources, pickSource } from '@/lib/live/sources';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const gzipAsync = promisify(gzip);
 
 /** Only what a card needs leaves the database. */
 const PROJECTION = 'channelId sourceId name altName groupKey logo category tamil url format hidden';
@@ -129,25 +125,15 @@ export async function GET(request) {
         : '',
       generatedAt: base.generatedAt,
     });
-    const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Vary: 'Accept-Encoding' };
-
-    // Dynamic route responses are not compressed by the Next server, and this
-    // catalogue is hundreds of kilobytes; gzip it here and keep the result for
-    // as long as the base build it came from is current.
-    if (/\bgzip\b/i.test(request.headers.get('accept-encoding') || '')) {
-      const key = `${BASE_KEY}:gzip:${base.source}:${scope}:${category}:${query}`;
-      const hit = cacheStore.entries.get(key);
-      const gz = hit && hit.version === cacheStore.version && Date.now() - hit.at < BASE_TTL_MS
-        ? hit.value
-        : await gzipAsync(body);
-      cacheStore.entries.set(key, { at: Date.now(), version: cacheStore.version, value: gz });
-      if (cacheStore.entries.size > 24) {
-        const oldest = [...cacheStore.entries.entries()].sort((a, b) => a[1].at - b[1].at)[0]?.[0];
-        if (oldest) cacheStore.entries.delete(oldest);
-      }
-      return new NextResponse(gz, { status: 200, headers: { ...headers, 'Content-Encoding': 'gzip' } });
-    }
-    return new NextResponse(body, { status: 200, headers });
+    /* No hand-rolled gzip here. This route used to compress the body itself and set
+     * `Content-Encoding: gzip`, and the Next server's compression middleware — which
+     * chooses on Content-Type alone and never looks at an existing Content-Encoding —
+     * compressed it a second time. The browser decompressed once, as the header said, and
+     * the Live page got a body that was still gzip: `Unexpected token '\u001f'`, surfaced
+     * as "Couldn't load live channels". The comment that used to sit here claimed dynamic
+     * route responses are not compressed by the server; the measured wire said otherwise.
+     * Compression is the server's job, and it does it. */
+    return new NextResponse(body, { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Vary: 'Accept-Encoding' } });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }

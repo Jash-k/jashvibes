@@ -169,8 +169,8 @@
       "sha256": "3582b90171b058a03bc9075bb3c0746a66cdbda150aff49d8b2ab0e3692aa983"
     },
     "app/api/live/channels/route.js": {
-      "bytes": 7320,
-      "sha256": "e4d8c713240b474b21148ca083871bfcc7463fd330000135e410160f5db99265"
+      "bytes": 6894,
+      "sha256": "d618817b69f22d7e9378a4fef6cead45792adf30b07b6b386dfd0b623d9f958f"
     },
     "app/api/live/hero/route.js": {
       "bytes": 1534,
@@ -325,8 +325,8 @@
       "sha256": "342f65f8debfc42d52dc3597b2de12196c2eb607c0436d1633d5e62f64f6a745"
     },
     "app/api/vault/route.js": {
-      "bytes": 3268,
-      "sha256": "f6f862e77a91a6e67ede8450b65766bf0457b49cd994600f0b9924ab96dc8313"
+      "bytes": 3062,
+      "sha256": "2916f9434a60636a6cfc38436cf1dd6d2faff104e2e0e506e9cb1df44fca62a7"
     },
     "app/api/vixsrc/route.js": {
       "bytes": 2201,
@@ -1361,8 +1361,8 @@
       "sha256": "e2d0cd72a5808dc8322f6c8468047acf14a90efc570ff797220a3af61f220a9a"
     },
     "package.json": {
-      "bytes": 2220,
-      "sha256": "fd2e4b60f5f9319e4104270c42c91d4d9a9059f2073086f9b4397799ade4b9dd"
+      "bytes": 2292,
+      "sha256": "190e0d6552a5572dada6129301977393b4232e3e034feb7c98db1be88a27ec7b"
     },
     "postcss.config.js": {
       "bytes": 83,
@@ -1515,6 +1515,10 @@
     "scripts/test-db-maintenance.cjs": {
       "bytes": 3105,
       "sha256": "c540c662d9e34e34fde256c8bdbd7487442fb8af26e1f0ec9df7aadb0ce5865a"
+    },
+    "scripts/test-encoding.cjs": {
+      "bytes": 3891,
+      "sha256": "9a8cf8eab95c86565b8e413c198bf28a63599e7588e9c27328ec8e580061f494"
     },
     "scripts/test-extras-covers.cjs": {
       "bytes": 2011,
