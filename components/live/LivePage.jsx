@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { LIVE_CATEGORIES } from '@/lib/live/categories';
+import { readJson } from '@/lib/apiRead';
 import { groupMatches } from '@/lib/live/catalogue';
 import LivePlayer from './Player';
 import useIsDesktop from './hooks/useIsDesktop';
@@ -116,8 +117,11 @@ export default function LivePage() {
     deepLinkTriedRef.current = deepChannelId;
     let alive = true;
     fetch(`/api/live/alternatives?channelId=${encodeURIComponent(deepChannelId)}`, { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => {
+      // `readJson`, not `.json()`: a gateway page here used to reject the promise
+      // with a parser complaint. The `.catch` below already treats it as "no
+      // alternative", which is the right outcome — it just must not be a JSON error.
+      .then((res) => readJson(res))
+      .then(({ data }) => {
         const origin = data?.origin;
         if (!alive || !origin?.sourceId || origin.sourceId === source) return;
         if (sources.some((entry) => entry.id === origin.sourceId)) changeSource(origin.sourceId);

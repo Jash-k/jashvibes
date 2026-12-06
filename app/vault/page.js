@@ -8,6 +8,7 @@ import { VaultTile, SkeletonGrid } from '@/components/vault/VaultCards';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
 import { takeWarm } from '@/lib/sectionWarm';
 import { noteReady } from '@/lib/loadProgress';
+import { readApi, isAbort } from '@/lib/apiRead';
 import { watchHref } from '@/lib/watch/policy';
 import { VAULT_TABS, vaultCategory, sourceOrderFirst, latestVaultFirst, vaultSearchMatch } from '@/lib/vaultBrowse';
 import { hasVaultQuality } from '@/lib/vaultSummary';
@@ -75,13 +76,17 @@ export default function VaultPage() {
         ? await fetch(url, { signal: controller.signal, background: true, headers: cached.etag ? { 'If-None-Match': cached.etag } : undefined })
         : await (force ? fetch(url, { signal: controller.signal }) : (takeWarm(url) || fetch(url, { signal: controller.signal })));
       if (response.status === 304) { setStatus('ready'); return; }
-      const payload = await response.json();
-      if (!response.ok || !Array.isArray(payload.movies)) throw new Error(payload.error || 'Vault catalogue unavailable.');
+      /* The catalogue is megabytes; a slow or interrupted transfer lands on a gateway
+       * page, not on JSON, and `response.json()` used to throw `Unexpected token '<'`
+       * straight into this page's error banner. `readApi` names what happened instead
+       * and keeps the API's own message when there is one. */
+      const payload = await readApi(response, { what: 'The Vault catalogue' });
+      if (!Array.isArray(payload.movies)) throw new Error(payload.error || 'The Vault catalogue came back without a list of titles.');
       if (controller.signal.aborted) return;
       setData(payload); setStatus('ready');
       writeSessionCache(CACHE_KEY, { ...payload, etag: response.headers.get('etag') || '' });
       noteReady();
-    } catch (err) { if (!controller.signal.aborted) { setError(err.message); setStatus((previous) => previous === 'ready' ? previous : 'error'); } }
+    } catch (err) { if (!controller.signal.aborted && !isAbort(err)) { setError(err.message); setStatus((previous) => previous === 'ready' ? previous : 'error'); } }
     finally { if (!controller.signal.aborted) setRefreshing(false); }
   }, []);
   // Before the first paint: this session's catalogue and browsing state, so a switch into the

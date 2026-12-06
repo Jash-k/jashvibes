@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import JashPlayer from '@/components/player/JashPlayerLazy';
 import { createLiveTvPolicy } from '@/lib/player/policy/liveTv';
+import { readJson } from '@/lib/apiRead';
 
 /**
  * LivePlayer — the /live player shell.
@@ -104,8 +105,8 @@ export default function LivePlayer({
     let alive = true;
     setAlternatives(null);
     fetch(`/api/live/alternatives?channelId=${encodeURIComponent(channelId)}`, { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => { if (alive) setAlternatives(Array.isArray(data?.alternatives) ? data.alternatives : []); })
+      .then((res) => readJson(res))
+      .then(({ data }) => { if (alive) setAlternatives(Array.isArray(data?.alternatives) ? data.alternatives : []); })
       .catch(() => { if (alive) setAlternatives([]); });
     return () => { alive = false; };
   }, [err, channelId, onPickAlternative]);

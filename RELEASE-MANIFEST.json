@@ -4,7 +4,7 @@
   "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
   "verifiedOn": "2026-12-06",
   "verification": {
-    "sourceModules": 302,
+    "sourceModules": 303,
     "productionBuild": "passed",
     "standaloneStartupAndHealth": "passed",
     "fixtureBrowserViewports": [
@@ -441,8 +441,8 @@
       "sha256": "5b9540800305688030aaed6fe2392e52506815d185d763e8f97e131e4be8ff38"
     },
     "app/vault/page.js": {
-      "bytes": 17780,
-      "sha256": "0b798a82f19f1143c1ad837261136e58e952c820e91690ee08d1de69401c464c"
+      "bytes": 18217,
+      "sha256": "99fc0e14e63fe5a15172535f612ceef8142459e357da2098755cd018c2e4a0fb"
     },
     "app/vault/vault-lens.css": {
       "bytes": 9877,
@@ -589,16 +589,16 @@
       "sha256": "7a876a28ebeee4019f0b351ae6574e0c2e201a06fad3f4e4a9db029ce91eb0cc"
     },
     "components/live/hooks/useLiveCatalogue.js": {
-      "bytes": 8243,
-      "sha256": "628b67396ba3b85f7c4b65e54e5bc400a7a928d6959d7b94e0684ccd36d8c5fe"
+      "bytes": 8737,
+      "sha256": "357d19414de67247114482ee8ba40da93537dc988ddbac26d58fd627c0fc1631"
     },
     "components/live/LivePage.jsx": {
-      "bytes": 18287,
-      "sha256": "801c21e00d785d90ff6f9f55855dfce5de46a9a5c69887a6dbeff5ca7c6c59ca"
+      "bytes": 18585,
+      "sha256": "9d73f6e54ef86185b77c6d023ab3ac88b166924490e1d3dbf442420194ccde4b"
     },
     "components/live/Player.jsx": {
-      "bytes": 9495,
-      "sha256": "d2bad5eb58f874f9cd199fc701dafef68c287404c043612c48b2d40a77c717d6"
+      "bytes": 9544,
+      "sha256": "b4841617ccd45b44b2d0f0d026081e211a2df057b921ba40fb0812be5d64eea1"
     },
     "components/LoadVeil.jsx": {
       "bytes": 1529,
@@ -849,8 +849,8 @@
       "sha256": "015d9c8d9c2d908fa4463f5e93d141be96a07d5922f5fb76fc8d1b1d77a513be"
     },
     "hooks/useWatch.js": {
-      "bytes": 11718,
-      "sha256": "d44631b5505038f97fd31b74d22b59520ded3186549064f14a7760080cf8fd3b"
+      "bytes": 12740,
+      "sha256": "c1ae08ed2ebe4b7ea3b00bae3677a5d9cc6057181036ed497fc0954f4a139b0d"
     },
     "instrumentation.js": {
       "bytes": 3460,
@@ -875,6 +875,10 @@
     "lib/adminModels.js": {
       "bytes": 2020,
       "sha256": "d63a32059ee22fd407915555bac0e36b6707ebc68ec45f3e4def432344747e6c"
+    },
+    "lib/apiRead.js": {
+      "bytes": 4529,
+      "sha256": "569511b8c882f201cbad0e51aa247c7465ddfd5384949d310288568eb636c476"
     },
     "lib/bootPhase.js": {
       "bytes": 2550,
@@ -1357,8 +1361,8 @@
       "sha256": "e2d0cd72a5808dc8322f6c8468047acf14a90efc570ff797220a3af61f220a9a"
     },
     "package.json": {
-      "bytes": 2148,
-      "sha256": "b66ad5f2dce17e1c964f216697808bf709e46c421cb62a4e002d8f2025aae4c2"
+      "bytes": 2220,
+      "sha256": "fd2e4b60f5f9319e4104270c42c91d4d9a9059f2073086f9b4397799ade4b9dd"
     },
     "postcss.config.js": {
       "bytes": 83,
@@ -1503,6 +1507,10 @@
     "scripts/test-admin-controls.cjs": {
       "bytes": 19609,
       "sha256": "060a77edf5feb571a66b9c78f22a7762868058cd5c4161da6f5dee631adf3401"
+    },
+    "scripts/test-api-read.cjs": {
+      "bytes": 6728,
+      "sha256": "53532020a5d131fd4669346de0f2d97fdd757081bf70562fa8601099ae3e46bc"
     },
     "scripts/test-db-maintenance.cjs": {
       "bytes": 3105,

@@ -4,6 +4,7 @@ import { pickLandingGroup } from '@/lib/live/landing';
 import { readSessionCache, writeSessionCache } from '@/lib/clientCache';
 import { takeWarm } from '@/lib/sectionWarm';
 import { noteReady } from '@/lib/loadProgress';
+import { readApi, isAbort } from '@/lib/apiRead';
 
 /** The viewer's own choice of source, remembered on this device. */
 const SOURCE_KEY = 'jash_live_source';
@@ -114,8 +115,11 @@ export default function useLiveCatalogue(preferredChannelId = '') {
     try {
       const url = catalogueUrl(requested);
       const res = await (takeWarm(url) || fetch(url, { cache: 'no-store', background: refresh }));
-      const data = await res.json();
-      if (!res.ok || data?.ok === false) throw new Error(data?.error || 'Failed to load');
+      /* A catalogue fetch that lands on a gateway page is HTML, and `res.json()` on it
+       * threw `Unexpected token '<'` into this hook's error state — the Live page showed
+       * a parser complaint as its status. `readApi` says what actually happened. */
+      const data = await readApi(res, { what: 'The Live TV catalogue' });
+      if (!res.ok || data?.ok === false) throw new Error(data?.error || 'The Live TV catalogue could not be loaded.');
       const list = Array.isArray(data.channels) ? data.channels : [];
       if (refresh && !list.length && channelsRef.current.length) return;
 
@@ -141,6 +145,8 @@ export default function useLiveCatalogue(preferredChannelId = '') {
       noteReady();
     } catch (e) {
       if (refresh && channelsRef.current.length) return;
+      // A cancelled load is not a failure: the next navigation loads its own list.
+      if (isAbort(e)) return;
       setError(e.message || 'Could not load live channels');
       setStatus('error');
     }

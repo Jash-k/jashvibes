@@ -2,17 +2,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { groupEpisodes } from '@/lib/vaultEpisodes';
 import { providerOrder, normalizeCandidates, chooseCandidate, MAX_PROVIDER_ALTERNATIVES } from '@/lib/watch/policy';
+import { readApi } from '@/lib/apiRead';
 
 export async function requestJson(url, signal, timeout = 30000) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) controller.abort(); else signal?.addEventListener('abort', abort, { once: true });
-  const timer = setTimeout(abort, timeout);
+  let timedOut = false;
+  // Distinguishing "our budget ran out" from "the caller cancelled" is what lets the
+  // message be true: a slow provider and a navigated-away page are not the same event.
+  const timer = setTimeout(() => { timedOut = true; abort(); }, timeout);
   try {
     const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-    const data = await res.json();
+    /* `res.json()` here is where a gateway page became `Unexpected token '<'`: this
+     * funnel carries the watch context, the Vault lookup and every provider resolve,
+     * and every one of them shows the thrown message to the viewer. Its own timeout
+     * also aborts, and an abort is not a JSON problem — it means the provider was
+     * slower than the budget, which the caller already reads as "no source here".
+     * `needsIdentity` rides along on the error, so it is preserved. */
+    const data = await readApi(res, { what: 'The server' });
     if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { needsIdentity: data.needsIdentity });
     return data;
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw Object.assign(new Error(timedOut ? 'The server did not answer in time.' : 'That request was cancelled.'), { aborted: true, timedOut });
+    }
+    throw error;
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
 }
 
