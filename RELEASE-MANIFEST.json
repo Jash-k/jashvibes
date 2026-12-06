@@ -1,10 +1,10 @@
 {
   "version": "11.0.0",
-  "release": "repo-audit-fixes",
+  "release": "loading-and-switching",
   "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
-  "verifiedOn": "2026-12-05",
+  "verifiedOn": "2026-12-06",
   "verification": {
-    "sourceModules": 301,
+    "sourceModules": 302,
     "productionBuild": "passed",
     "standaloneStartupAndHealth": "passed",
     "fixtureBrowserViewports": [
@@ -189,8 +189,8 @@
       "sha256": "afd128d4c8e4c2bcc69bb0e97f5952298d103db10cb6a7d726ec9f8c91125396"
     },
     "app/api/moviesda/match/route.js": {
-      "bytes": 2090,
-      "sha256": "b7653d26a46a03ab75a9ae359a44fbd99624f63ed2c9530ce3be85871c761205"
+      "bytes": 2522,
+      "sha256": "f85a1b4601e765c7463119ce3ec538d0631563f6ca3a742f11c9f20d4d2861ba"
     },
     "app/api/moviesda/resolve/route.js": {
       "bytes": 1598,
@@ -257,8 +257,8 @@
       "sha256": "ce10f6a93c8feeff3f83c46bba7d145cbe06d4a36868873fe64dbddb376a552c"
     },
     "app/api/resolve/route.js": {
-      "bytes": 20270,
-      "sha256": "93df31181bd726d7ab1f6b3b9cc5cbee599b6f5e3a8ce27b3bb06cfecc2e6fb0"
+      "bytes": 20979,
+      "sha256": "aa27187b5e1b482b2b9e86efb585a3c214e48ca14ad9f2a33ad9b10edc789704"
     },
     "app/api/search/route.js": {
       "bytes": 7800,
@@ -345,8 +345,8 @@
       "sha256": "5d5aeb87bec9f01accf871b0e2c519837271f6d0b0deb0e65affd9d6b579326a"
     },
     "app/api/watch/source/route.js": {
-      "bytes": 4763,
-      "sha256": "45dd91d75117e1673424414dde225485569b2dfcc7c362262647b6681c4dbc47"
+      "bytes": 6664,
+      "sha256": "46b5ce66ac98b6198f7b903fcf30c129c4f47fae91a3203344a54dd26c303968"
     },
     "app/classics/[id]/page.js": {
       "bytes": 205,
@@ -381,8 +381,8 @@
       "sha256": "fac83046ecd4144267e5804122aa218b5a09aecad5b0c77dea9eb0cd45de6190"
     },
     "app/globals.css": {
-      "bytes": 149356,
-      "sha256": "0c7525de9fa6f9c47861af5e5e1029edf4eafc430407999a4e7b6db02f2d05e9"
+      "bytes": 150682,
+      "sha256": "89155b7881a6ce9871dfe840f5aa3271a57a4b7b9a4919cd4e20a870501dcc1c"
     },
     "app/layout.js": {
       "bytes": 2154,
@@ -449,8 +449,8 @@
       "sha256": "eb9dfaaef79ab994fad4e1081d154e5720d5a9bc1b2a21d1b53ec2d7a7f9af41"
     },
     "app/watch/[type]/[tmdbId]/page.js": {
-      "bytes": 33608,
-      "sha256": "a7666b006db981319d44b776e7cd7f2cc6ac70268f69b8a2b5d6e8c3a748a560"
+      "bytes": 35860,
+      "sha256": "433cd516ac5969883ce91d9e93561cf2f2a2480d2a4edf9b7d3fbc19f80ab2a2"
     },
     "CHANGELOG.md": {
       "bytes": 57569,
@@ -1013,12 +1013,16 @@
       "sha256": "464eb4ddac1d93f7fcc4def2f56cffdab86430344fe601667f020fd816442543"
     },
     "lib/moviesda/resolve.js": {
-      "bytes": 26972,
-      "sha256": "1816ad8d444fc269008d2132c63ec2d7f1b1a77a4335eb4934c3eb01a967bcfe"
+      "bytes": 30397,
+      "sha256": "a32be220394d3b1fd121abc36561e1bd277665bc37679b6696fb5b108bdb3957"
+    },
+    "lib/moviesda/series.js": {
+      "bytes": 24181,
+      "sha256": "ccdfdb8cb5f914ddc402cb42b86aa6bf6279955dc6b9c1e43a620dfad99f6b92"
     },
     "lib/moviesdaSource.js": {
-      "bytes": 3373,
-      "sha256": "d1f7f372cce73ba92044aa7df8545103f9d46292f367b9620dab54784906eab0"
+      "bytes": 6378,
+      "sha256": "b185271ed4d920bd63586bc1b08c10de361ef9f0724b142afa5b1040027cee10"
     },
     "lib/musicApi.js": {
       "bytes": 46612,
@@ -1353,8 +1357,8 @@
       "sha256": "e2d0cd72a5808dc8322f6c8468047acf14a90efc570ff797220a3af61f220a9a"
     },
     "package.json": {
-      "bytes": 2069,
-      "sha256": "f9f744adf48bd33e3386abd4ac2a285b56b79d1e26edc0bf8385e1b8bb3f17fc"
+      "bytes": 2148,
+      "sha256": "b66ad5f2dce17e1c964f216697808bf709e46c421cb62a4e002d8f2025aae4c2"
     },
     "postcss.config.js": {
       "bytes": 83,
@@ -1531,6 +1535,10 @@
     "scripts/test-lyrics-pipeline.cjs": {
       "bytes": 23391,
       "sha256": "95d477641795403af5789231254016d2f1630e63d713a0cd9423ee39461bd401"
+    },
+    "scripts/test-moviesda-series.cjs": {
+      "bytes": 9949,
+      "sha256": "2ea5af3519cb4882c8b7b4adbf9c728be2904726363ce874b98093c8e4674563"
     },
     "scripts/test-music-browser.cjs": {
       "bytes": 7803,

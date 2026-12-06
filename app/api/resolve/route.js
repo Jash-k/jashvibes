@@ -11,7 +11,8 @@ import {
   resolveStremioProvider,
 } from '@/lib/providers/stremioProvider';
 import { matchMoviesda } from '@/lib/moviesdaSource';
-import { resolveMoviesdaMovie, sortByQuality } from '@/lib/moviesda/resolve';
+import { resolveMoviesdaSeries } from '@/lib/moviesda/series';
+import { resolveMoviesdaMovie, sortByQuality, probeLink } from '@/lib/moviesda/resolve';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -215,8 +216,12 @@ export async function GET(request) {
     // only (cached raw GitHub files) — playable links are minted fresh when a
     // tier is actually picked.
     let moviesdaMatch = null;
-    if (hasValidTmdbId) {
-      moviesdaMatch = await matchMoviesda({ tmdbId, title: paramTitle, year: paramYear }).catch(() => null);
+    if (hasValidTmdbId || paramTitle) {
+      moviesdaMatch = await matchMoviesda({
+        tmdbId, title: paramTitle, year: paramYear,
+        // A series is found on the site rather than in the (movies-only) index.
+        allowSeries: type === 'series',
+      }).catch(() => null);
     }
 
     // Auto chain (locked): Stremio → Direct MP4 (moviesda) → Global Mirchi.
@@ -267,9 +272,14 @@ export async function GET(request) {
           try {
             // AUTO never stalls playback long: a tight budget (default 12s)
             // returns whatever direct MP4s the walk found; empty → Mirchi.
-            const fresh = await resolveMoviesdaMovie(moviesdaMatch.pageUrl, {
-              budgetMs: Number(process.env.MOVIESDA_AUTO_BUDGET_MS || 12000),
-            });
+            const fresh = type === 'series'
+              ? await resolveMoviesdaSeries(moviesdaMatch.pageUrl, {
+                  season, episode, probe: probeLink,
+                  budgetMs: Number(process.env.MOVIESDA_AUTO_BUDGET_MS || 12000),
+                })
+              : await resolveMoviesdaMovie(moviesdaMatch.pageUrl, {
+                  budgetMs: Number(process.env.MOVIESDA_AUTO_BUDGET_MS || 12000),
+                });
             // Direct MP4 only — ignore any embeds the walker still returns.
             const mp4s = sortByQuality((fresh.mp4s || []).filter((q) => q?.url && !/onestream/i.test(q.url)));
             if (mp4s.length) {
@@ -285,7 +295,7 @@ export async function GET(request) {
               selected = {
                 id: 'vod-mp4',
                 provider: 'moviesda',
-                label: `Direct MP4 • moviesda • ${pick.quality || 'HD'}`,
+                label: `Direct MP4 • moviesda • ${pick.quality || 'HD'}${fresh.exact === false ? ` (episode ${pick.episode})` : ''}`,
                 streamUrl: pick.url,
                 streamType: 'direct',
                 fallbacks: rest.map((entry) => entry.url),
@@ -377,7 +387,7 @@ export async function GET(request) {
         { error: 'iframe / onestream embeds are disabled on the watch page. Use Stremio, Direct MP4, or Global Mirchi — or open the title from The Vault.', attempts },
         { status: 410 },
       );
-    } else if (requestedProvider === 'mp4' && hasValidTmdbId) {
+    } else if (requestedProvider === 'mp4' && (hasValidTmdbId || paramTitle)) {
       // Direct MP4 server card — links minted fresh from the stable moviesda pageUrl.
       if (!moviesdaMatch) {
         return NextResponse.json(
@@ -385,11 +395,13 @@ export async function GET(request) {
           { status: 404 },
         );
       }
-      const fresh = await resolveMoviesdaMovie(moviesdaMatch.pageUrl);
+      const fresh = type === 'series'
+        ? await resolveMoviesdaSeries(moviesdaMatch.pageUrl, { season, episode, probe: probeLink })
+        : await resolveMoviesdaMovie(moviesdaMatch.pageUrl);
       const mp4s = sortByQuality((fresh.mp4s || []).filter((q) => q?.url && !/onestream/i.test(q.url)));
       if (!mp4s.length) {
         return NextResponse.json(
-          { error: 'moviesda walk returned no direct MP4 links for this title', attempts },
+          { error: fresh.reason || 'moviesda walk returned no direct MP4 links for this title', attempts },
           { status: 404 },
         );
       }

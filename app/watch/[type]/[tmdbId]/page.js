@@ -124,7 +124,9 @@ export default function UnifiedWatchPage() {
    */
   const warmedRef = useRef('');
   useEffect(() => {
-    if (!context || context.type !== 'movie') return;
+    if (!context) return;
+    // Series warm too: the resolver now walks a series' season → episode chain, and
+    // the first click on episode 5 used to pay for the whole walk.
     if (!providerOrder(context.origin).includes('mp4')) return;
     const warmKey = `${context.tmdbId || ''}|${context.title || ''}|${context.year || ''}`;
     if (!warmKey.replace(/\|/g, '') || warmedRef.current === warmKey) return;
@@ -139,15 +141,24 @@ export default function UnifiedWatchPage() {
      */
     (async () => {
       try {
+        /* `search=1` is what lets a film that is *not* in the 22-entry scraper index
+         * be found on the site itself. Without it the warm-up matched an index entry
+         * (or nothing) and then warmed a `moviesda34` page whose walk returns zero
+         * links — the row went to "no links" on a title the site was serving. */
         const matchParams = new URLSearchParams({
-          type: 'movie',
+          type: context.type === 'series' ? 'series' : 'movie',
           tmdbId: String(context.tmdbId || ''),
           title: context.title || '',
           year: String(context.year || ''),
+          search: '1',
         });
         const matchResponse = await fetch(`/api/moviesda/match?${matchParams}`);
         const match = (await matchResponse.json())?.match;
         if (!match?.pageUrl) return;
+        // The movie warmer guesses only for films: a series item page is not an
+        // episode, and warming one would spend the source's time on a page the
+        // resolver cannot mint anything from.
+        if (match.kind === 'series' || context.type === 'series') return;
         await fetch(`/api/moviesda/resolve?pageUrl=${encodeURIComponent(match.pageUrl)}`);
       } catch { /* the click path resolves on its own */ }
     })();
@@ -194,8 +205,44 @@ export default function UnifiedWatchPage() {
    * panel shows whichever exists, and never offers a choice that would be a
    * no-op — if there is nothing to switch, the section is simply not there.
    */
-  const playbackQualities = qualities.length
-    ? qualities
+  /* Q1. `qualities` is every resolution the *candidates* mention, and it was built
+   * before the health filter — so a 1080p link the probe had already called dead
+   * still produced a '1080p' pill. Pressing it asked `chooseQuality` for a
+   * resolution nothing alive offers, which silently fell back to a different quality
+   * while the pill claimed otherwise. A pill only exists if a playable link backs it. */
+  const playableQualities = [...new Set(
+    sources.candidates
+      .filter((c) => c.health !== 'dead' && c.quality)
+      .map((c) => c.quality),
+  )];
+  /* Q2. Two shapes, one question. A direct source lists one row per link; an HLS
+   * manifest lists renditions. The panel used to answer with pills for one and rows
+   * for the other, so the same "what quality am I watching" had two different UIs.
+   * `renditionRows` is the single list the panel renders for both. */
+  const renditionRows = isDirectLinks
+    ? directRows.map((candidate) => {
+        const index = sources.candidates.indexOf(candidate);
+        return {
+          key: candidate.url,
+          quality: candidate.quality || '',
+          host: hostOf(candidate.url),
+          size: candidate.size || '',
+          health: candidate.health || 'unknown',
+          current: Number(sources.index) === index,
+          onPick: () => { setTrailer(null); sources.chooseMirror(index); setPlaybackOpen(false); },
+        };
+      })
+    : (manifestQuality?.heights || []).map((height) => ({
+        key: `h${height}`,
+        quality: `${height}p`,
+        host: '',
+        size: '',
+        health: 'ok',
+        current: !manifestQuality?.auto && String(manifestQuality?.height) === String(height),
+        onPick: () => { setTrailer(null); manifestQuality?.setHeight?.(height); setPlaybackOpen(false); },
+      }));
+  const playbackQualities = playableQualities.length
+    ? playableQualities
     : (manifestQuality?.heights || []).map((height) => String(height));
   const selectedQuality = qualities.length
     ? (active?.quality || '')
@@ -205,9 +252,14 @@ export default function UnifiedWatchPage() {
     if (value === selectedQuality && !qualities.length && manifestQuality?.height) return `${manifestQuality.height}p`;
     return /^\d+$/.test(value) ? `${value}p` : value;
   };
-  const playbackQualityLabel = playbackQualities.length
-    ? qualityLabelFor(selectedQuality)
-    : 'One rendition';
+  /* The line on the trigger says exactly what is playing: "720p · 1.1 GB" for a
+   * direct link, "Auto" or "1080p" for a manifest. It used to drop to the words
+   * "One rendition" whenever the resolver had not labelled a direct link, which
+   * describes the shelf rather than the film in front of the viewer. */
+  const activeRow = renditionRows.find((row) => row.current) || null;
+  const playbackQualityLabel = isDirectLinks
+    ? [activeRow?.quality || 'HD', activeRow?.size].filter(Boolean).join(' · ')
+    : (renditionRows.length ? qualityLabelFor(selectedQuality) : 'One rendition');
   const playbackPolicy = useMemo(() => active && !embed ? createStreamPolicy(active, { expandDashKids: false }) : null, [active, embed]);
   const entry = useMemo(() => context ? {
     key, type: context.type, tmdbId: context.tmdbId || null, title: context.title,
@@ -447,73 +499,48 @@ export default function UnifiedWatchPage() {
                     </button>
                   ))}
 
-                  {isDirectLinks ? (
+                  {/* One list for both shapes: a direct link is a row (quality · host ·
+                      size), a manifest rendition is a row (quality). The row you are
+                      watching is the one marked, and a link the probe called dead is not
+                      offered at all — dead links used to appear as clickable 1080p pills. */}
+                  {renditionRows.length ? (
                     <>
                       <p className="jvp-panel-title mt-3">Quality</p>
-                      {directRows.length ? directRows.map((candidate) => {
-                        const index = sources.candidates.indexOf(candidate);
-                        const state = candidate.health === 'ok' ? 'ready' : candidate.health === 'dead' ? 'exhausted' : 'unknown';
-                        return (
-                          <button
-                            key={candidate.url}
-                            type="button"
-                            aria-pressed={Number(sources.index) === index}
-                            className="jvp-panel-row"
-                            onClick={() => { setTrailer(null); sources.chooseMirror(index); setPlaybackOpen(false); }}
-                          >
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className={`jvp-state jvp-state-${state}`} aria-hidden="true" />
-                              <span className="jvp-row-q">{candidate.quality || candidate.label || 'HD'}</span>
-                              <span className="jvp-row-host truncate">{hostOf(candidate.url)}</span>
-                            </span>
-                          </button>
-                        );
-                      }) : (
-                        <p className="jvp-panel-note px-1 pb-1">
-                          No playable link right now — Retry, or try another source.
-                        </p>
-                      )}
-                    </>
-                  ) : playbackQualities.length ? (
-                    <>
-                      <p className="jvp-panel-title mt-3">Quality</p>
-                      <div className="flex flex-wrap gap-1.5 px-1 pb-1">
-                        {playbackQualities.map((q) => (
-                          <button
-                            key={q}
-                            type="button"
-                            className="jvp-pill"
-                            aria-pressed={String(q) === String(selectedQuality)}
-                            onClick={() => { setTrailer(null); if (qualities.length) sources.chooseQuality(q); else if (q === 'auto') manifestQuality?.setAuto(); else manifestQuality?.select(Number(q)); setPlaybackOpen(false); }}
-                          >
-                            {q === 'auto' ? 'Auto' : q}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : null}
-
-                  {!isDirectLinks && sources.candidates.length > 1 ? (
-                    <>
-                      <p className="jvp-panel-title mt-3">Sources</p>
-                      {sources.candidates.map((c, i) => (
+                      {renditionRows.map((row) => (
                         <button
-                          key={c.url}
+                          key={row.key}
                           type="button"
-                          aria-pressed={Number(sources.index) === i}
-                          className="jvp-panel-row"
-                          onClick={() => { sources.chooseMirror(i); setPlaybackOpen(false); }}
+                          aria-pressed={row.current}
+                          aria-label={`${row.quality || 'HD'}${row.host ? ` from ${row.host}` : ''}${row.size ? `, ${row.size}` : ''}${row.current ? ' (playing)' : ''}`}
+                          className={`jvp-panel-row${row.current ? ' is-current' : ''}`}
+                          onClick={row.onPick}
                         >
-                          <span className="truncate">{c.label}</span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className={`jvp-state jvp-state-${row.health === 'ok' ? 'ready' : row.health === 'dead' ? 'exhausted' : 'unknown'}`} aria-hidden="true" />
+                            <span className="jvp-row-q">{row.quality || 'HD'}</span>
+                            {row.host ? <span className="jvp-row-host truncate">{row.host}</span> : null}
+                            {row.size ? <span className="jvp-row-size">{row.size}</span> : null}
+                            {row.current ? <span className="jvp-row-now">playing</span> : null}
+                            {/* The check lives here rather than in CSS ::after so it can
+                                sit inside the one flex line: as a pseudo element of the
+                                row it floated below the content, on its own baseline, and
+                                the row with the most to say looked the most broken. */}
+                            {row.current ? <span className="jvp-row-check" aria-hidden="true">✓</span> : null}
+                          </span>
                         </button>
                       ))}
                     </>
+                  ) : isDirectLinks ? (
+                    <p className="jvp-panel-note px-1 pb-1">
+                      No playable link right now — Retry, or try another source.
+                    </p>
                   ) : null}
 
-                  <div className="mt-3 flex gap-2 border-t border-white/10 px-1 pt-3">
-                    <button type="button" onClick={() => { setTrailer(null); sources.retry(); }} className="jv-btn jv-btn-ghost jv-btn-sm">Retry</button>
-                    <button type="button" onClick={() => { setTrailer(null); sources.next(); }} className="jv-btn jv-btn-marquee jv-btn-sm flex-1">Next source →</button>
-                  </div>
+                  {/* No Retry / Next source here. Both live in the control bar directly
+                      below the player, which stays visible while this sheet is open —
+                      so having them here too put four buttons for two actions on
+                      screen. The sheet is where the choice is made; the bar is where
+                      an action is taken. */}
                 </div>
               ) : null}
             </div>

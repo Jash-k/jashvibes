@@ -5,7 +5,8 @@ import { browserScore } from '@/lib/providers/stremioProvider';
 import { getStremioStreams } from '@/lib/stremioAddon';
 import { warmStremioRegistry } from '@/lib/stremioRegistry';
 import { matchMoviesda } from '@/lib/moviesdaSource';
-import { resolveMoviesdaMovie, sortByQuality } from '@/lib/moviesda/resolve';
+import { resolveMoviesdaMovie, sortByQuality, probeLink, searchMoviesdaMovie } from '@/lib/moviesda/resolve';
+import { resolveMoviesdaSeries } from '@/lib/moviesda/series';
 import { resolveEmbedProvider } from '@/lib/providers/embedProviders';
 import { normalizeCandidates } from '@/lib/watch/policy';
 
@@ -29,9 +30,27 @@ export async function GET(request) {
       const payload = await getStremioStreams({ type, id: reference, source: 'watch', season, episode });
       candidates = normalizeCandidates(payload.streams || [], provider).sort((a, b) => browserScore(b) - browserScore(a) || parseInt(b.quality || 0, 10) - parseInt(a.quality || 0, 10));
     } else if (provider === 'mp4') {
-      if (type !== 'movie') return NextResponse.json({ candidates: [], reason: 'Direct MP4 catalogue currently contains movies.' });
-      const match = await matchMoviesda({ tmdbId, type, title: p.get('title') || '', year: Number(p.get('year')) || 0, allowSearch: true });
-      if (match?.pageUrl) {
+      // Movies walk the folder chain; a web series walks its season → episode →
+      // file chain. One source, two shapes — the type decides which, not a refusal.
+      const match = await matchMoviesda({
+        tmdbId, type, title: p.get('title') || '', year: Number(p.get('year')) || 0,
+        allowSearch: true, allowSeries: type === 'series',
+      });
+      if (match?.pageUrl && type === 'series') {
+        /* Series: only the episode being watched is resolved (a season is hundreds
+         * of episodes deep and paginated), and the walker says whether the number it
+         * found is the number that was asked for. */
+        const result = await resolveMoviesdaSeries(match.pageUrl, {
+          season, episode, probe: probeLink,
+          budgetMs: Number(process.env.MOVIESDA_SERIES_BUDGET_MS || 24000),
+        });
+        candidates = normalizeCandidates(sortByQuality(result.mp4s || []), provider);
+        if (result.note) note = result.note;
+        else if (result.reason && !candidates.length) note = result.reason;
+        if (candidates.length && !candidates.some((c) => c.health !== 'dead')) {
+          note = 'The file host refused this episode right now — retry in a moment, or try another source.';
+        }
+      } else if (match?.pageUrl) {
         /*
          * Budget: 28s, not the old 12s.
          *
@@ -42,7 +61,17 @@ export async function GET(request) {
          * that lets the walk finish. Normal clicks never pay this: the watch page
          * warms the resolver on load, so this is usually a cache hit.
          */
-        const result = await resolveMoviesdaMovie(match.pageUrl, { budgetMs: 28000 });
+        let result = await resolveMoviesdaMovie(match.pageUrl, { budgetMs: 28000 });
+        /* An index match is a claim that the title exists, not that its page still
+         * walks. Those pages are scraped periodically and the site moves: the index
+         * still points at `moviesda34.com`, and a walk of it can come back empty
+         * while the site serves the film at its new address. When the matched page
+         * yields nothing, ask the site directly before telling the viewer there is
+         * no link — one extra fetch is cheaper than a wrong "not available". */
+        if (!(result.mp4s || []).length && match.source !== 'search' && p.get('title')) {
+          const live = await searchMoviesdaMovie(p.get('title'), Number(p.get('year')) || 0).catch(() => null);
+          if (live && live !== match.pageUrl) result = await resolveMoviesdaMovie(live, { budgetMs: 20000 });
+        }
         candidates = normalizeCandidates(sortByQuality(result.mp4s || []), provider);
         if (candidates.length && !candidates.some((c) => c.health !== 'dead')) {
           // Every host refused this time. Reported as a note, not as an error: the
