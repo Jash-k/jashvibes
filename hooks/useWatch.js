@@ -98,6 +98,10 @@ export function useWatchSources(context, season, episode) {
     if (!context) return undefined;
     const controller = new AbortController(), token = ++generation.current;
     tried.current = new Set();
+    /* The most recent explanation a provider gave for having nothing playable. It
+     * outlives the per-provider loop so the final message can say *why*, instead of
+     * one generic sentence for an unreachable site, a missing episode and a dead host. */
+    let lastNote = '';
     const safe = (value) => { if (!controller.signal.aborted && generation.current === token) setState(value); };
     const attempts = [];
     async function resolve(from = 0, forced = '') {
@@ -115,29 +119,54 @@ export function useWatchSources(context, season, episode) {
           } else if (provider === 'retro') candidates = normalizeCandidates(context.retroStreams || [], provider);
           else {
             const p = new URLSearchParams({ provider, type: context.type, tmdbId: String(context.tmdbId || ''), imdbId: context.imdbId || '', title: context.title || '', year: String(context.year || ''), season: String(season), episode: String(episode) });
+            /* `retry` is only non-zero after the viewer pressed Retry, and it is sent so the
+             * server can drop what it remembered about a title that just failed — a negative
+             * match cached when the source was unreachable. Without it, Retry re-asked the
+             * same server, which answered from the same cache, and nothing could change
+             * until the TTL expired. That is what made Retry look broken. */
+            if (retry > 0) p.set('retry', String(retry));
             if (context.reference) p.set('reference', context.reference);
             const data = await requestJson(`/api/watch/source?${p}`, controller.signal, 35000);
             candidates = data.candidates || [];
             // A provider may answer with usable candidates *and* a caveat (direct
             // MP4 says so when every host refused). Keep it: silently listing dead
             // links as if they were live is the bug being fixed.
-            if (data.note) nextNote = data.note;
+            /* Remembered immediately, not only at the end: an all-dead answer is the
+             * last thing a forced provider says before the chain gives up, and the old
+             * code dropped the note on that exact path — the one path where it was the
+             * only explanation available. */
+            if (data.note) { nextNote = data.note; lastNote = data.note; }
           }
-          if (candidates.length) {
+          /* A provider can answer with links that its own probe has already called dead:
+           * the episode exists, every host refused it. Reporting that as `ready` was the
+           * hole — the panel got a candidate list it would then filter to nothing and no
+           * note, so it fell back to a generic line and the sentence explaining what
+           * happened was dropped. `alive` gates on playability, not on array length, and
+           * an all-dead answer becomes the failure it is, carrying the provider's note. */
+          const alive = candidates.filter((c) => c.health !== 'dead');
+          if (alive.length) {
             const index = chooseCandidate(candidates, quality.current);
             tried.current.add(candidates[index].url);
             attempts.push({ provider, status: candidates[index].kind === 'embed' ? 'iframe opened · playback not verified' : 'stream discovered' });
             safe({ status: 'ready', provider, candidates, index, error: '', attempts: [...attempts], needsIdentity, note: nextNote });
             return;
           }
-          attempts.push({ provider, status: 'no matching source' });
+          attempts.push({ provider, status: candidates.length ? 'every link was refused by the host' : 'no matching source' });
+          /* Keep the note on the way out: it is the only thing that can tell the viewer
+           * "the site was unreachable" apart from "no such episode", and both used to
+           * arrive as the same sentence. */
+          if (nextNote) lastNote = nextNote;
         } catch (e) {
           if (controller.signal.aborted || generation.current !== token) return;
           needsIdentity ||= Boolean(e.needsIdentity);
           attempts.push({ provider, status: e.needsIdentity ? 'identity needed' : e.name === 'AbortError' ? 'discovery timed out' : e.message });
         }
       }
-      safe({ status: 'error', provider: forced || providers.at(-1) || '', candidates: [], index: 0, error: forced ? 'This provider has no available stream. Retry or explicitly try the next source.' : 'No available source. Retry, match the title ID, or choose a provider.', attempts: [...attempts], needsIdentity });
+      safe({ status: 'error', provider: forced || providers.at(-1) || '', candidates: [], index: 0, error: forced ? (lastNote || 'This provider has no available stream. Retry or explicitly try the next source.') : 'No available source. Retry, match the title ID, or choose a provider.', attempts: [...attempts], needsIdentity,
+        /* Forced: the reason *is* the message. Auto: the generic line stays, and the
+         * provider's own explanation is the second paragraph, so neither mode repeats
+         * the same sentence twice. */
+        note: forced ? '' : lastNote });
     }
     resolver.current = resolve;
     resolve(selection === 'auto' ? startAt.current : 0, selection === 'auto' ? '' : selection);

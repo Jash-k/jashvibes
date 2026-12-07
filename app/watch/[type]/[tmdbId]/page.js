@@ -361,8 +361,16 @@ export default function UnifiedWatchPage() {
             <div aria-hidden="true" className="jv-cinema-halo" style={{ '--jv-halo-art': `url(${art})` }} />
           ) : null}
           <div ref={shell} className="jv-cinema-frame jv-surface flex flex-col overflow-hidden rounded-tile fullscreen:h-dvh fullscreen:w-screen fullscreen:rounded-none">
-          <div className="relative aspect-video min-h-0 flex-1 bg-black">
-            {!isFullscreen ? (
+          {/* 16:9 while something plays. A failed state has a heading, two paragraphs and
+              two buttons — on a 390px viewport that is taller than the box, and it used to
+              overflow downward over the PLAYBACK row. When there is nothing to watch the
+              frame may as well be as tall as its message. */}
+          <div className={`relative ${failed ? 'min-h-[19rem]' : 'aspect-video'} min-h-0 flex-1 bg-black`}>
+            {/* The chip rides over the picture while something is playing. On a failed
+                state there is no picture, and on a narrow frame it landed on top of the
+                "No playable source right now" heading — so there it moves into the
+                message instead of floating above it. */}
+            {!isFullscreen && !failed ? (
               <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 px-3.5 py-3">
                 {providerName ? <span className="jv-chip jv-chip-info">{providerName}</span> : <span />}
                 {embed ? <span className="jv-chip jv-chip-warn">Embed</span> : null}
@@ -532,7 +540,13 @@ export default function UnifiedWatchPage() {
                     </>
                   ) : isDirectLinks ? (
                     <p className="jvp-panel-note px-1 pb-1">
-                      No playable link right now — Retry, or try another source.
+                      {/* Say which of the two true things happened. A host that refused is a
+                          different situation from a walk that found nothing, and only one of
+                          them is worth waiting for — the note the route sent already says
+                          which, so it is shown instead of a generic line. */}
+                      {sources.candidates.length
+                        ? (sources.note || 'The links found for this episode were all refused by the file host. Retry in a moment.')
+                        : (sources.note || 'No playable link right now — Retry, or try another source.')}
                     </p>
                   ) : null}
 

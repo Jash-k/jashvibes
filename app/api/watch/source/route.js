@@ -32,10 +32,27 @@ export async function GET(request) {
     } else if (provider === 'mp4') {
       // Movies walk the folder chain; a web series walks its season → episode →
       // file chain. One source, two shapes — the type decides which, not a refusal.
-      const match = await matchMoviesda({
+      /* A series is located by searching the site, so "the site did not answer" is a
+       * real outcome of matching and must not be flattened into "no links". It reaches
+       * the viewer as a reason to press Retry, which is what it is. */
+      /* A retry means the viewer is asking again, so anything remembered about this
+       * title that says "not there" is dropped first. Only negatives can be stale in a
+       * way Retry should be able to fix; a cached match is still worth having. */
+      const isRetry = Number(p.get('retry')) > 0;
+      const matchArgs = {
         tmdbId, type, title: p.get('title') || '', year: Number(p.get('year')) || 0,
-        allowSearch: true, allowSeries: type === 'series',
-      });
+        allowSearch: true, allowSeries: type === 'series', fresh: isRetry,
+      };
+      let match = null;
+      try {
+        match = await matchMoviesda(matchArgs);
+      } catch (error) {
+        if (!error?.unreachable) throw error;
+        return NextResponse.json({
+          provider, candidates: [],
+          note: 'moviesda did not answer just now — the source could not be checked. Press Retry in a moment.',
+        });
+      }
       if (match?.pageUrl && type === 'series') {
         /* Series: only the episode being watched is resolved (a season is hundreds
          * of episodes deep and paginated), and the walker says whether the number it
@@ -44,11 +61,18 @@ export async function GET(request) {
           season, episode, probe: probeLink,
           budgetMs: Number(process.env.MOVIESDA_SERIES_BUDGET_MS || 24000),
         });
+        /* Keep the dead links rather than dropping them. `sortByQuality` puts the living
+         * first, and the watch page filters `health !== 'dead'` for the list it shows —
+         * so passing them through costs the viewer nothing, and it means "we found the
+         * episode but the host refused it" can be told apart from "we found nothing".
+         * Dropping them here made the panel fall through to a generic empty-state note
+         * and lose the one sentence that explained what happened. */
         candidates = normalizeCandidates(sortByQuality(result.mp4s || []), provider);
+        const alive = (result.mp4s || []).filter((item) => item.health !== 'dead');
         if (result.note) note = result.note;
-        else if (result.reason && !candidates.length) note = result.reason;
-        if (candidates.length && !candidates.some((c) => c.health !== 'dead')) {
-          note = 'The file host refused this episode right now — retry in a moment, or try another source.';
+        else if (result.reason && !alive.length) note = result.reason;
+        if ((result.mp4s || []).length && !alive.length) {
+          note = 'This episode was found, but the file host refused it just now — Retry in a moment, or try another source.';
         }
       } else if (match?.pageUrl) {
         /*

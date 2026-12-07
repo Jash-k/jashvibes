@@ -25,6 +25,33 @@ import { loadVault } from '@/lib/vault';
  */
 export const dynamic = 'force-dynamic';
 
+/**
+ * The summary body and its ETag, kept between requests.
+ *
+ * `loadVault` already caches the upstream rows, but the summary was rebuilt and
+ * re-serialized on *every* request: a 4.8 MB `JSON.stringify` plus a SHA-1, both on the
+ * server's main thread. That is ~50 ms of blocked event loop per call, and the Vault page
+ * makes more than one (the section warm, then the page's own revalidation), so every other
+ * API on the screen queued behind it — measured as a 513-byte `/api/providers` taking
+ * 531 ms. Caching the finished string makes a repeat request a byte comparison.
+ *
+ * Keyed on `fetchedAt`, which `loadVault` sets from the upstream read time and which the
+ * page already treats as the catalogue's identity: a new scrape moves it, a new scrape
+ * rebuilds this. `force` deliberately bypasses the cache, because that is what the Vault's
+ * "Sync now" means.
+ */
+let summaryCache = null; // { key, body, etag }
+
+async function buildSummary(force) {
+  const payload = await loadVault({ force });
+  const key = `${payload.fetchedAt}|${payload.count}`;
+  if (!force && summaryCache?.key === key) return summaryCache;
+  const body = Buffer.from(JSON.stringify(summarizeVault(payload)));
+  const etag = `W/"${createHash('sha1').update(body).digest('hex').slice(0, 20)}"`;
+  summaryCache = { key, body, etag };
+  return summaryCache;
+}
+
 export async function GET(request) {
   try {
     // `?force=1` bypasses the server memory cache — the vault page's
@@ -39,8 +66,7 @@ export async function GET(request) {
     if (new URL(request.url).searchParams.get('view') !== 'summary') {
       return NextResponse.json(payload, { headers: { 'Cache-Control': 'private, no-store' } });
     }
-    const body = Buffer.from(JSON.stringify(summarizeVault(payload)));
-    const etag = `W/"${createHash('sha1').update(body).digest('hex').slice(0, 20)}"`;
+    const { body, etag } = await buildSummary(force);
     const headers = { 'Cache-Control': 'private, no-store', ETag: etag, Vary: 'Accept-Encoding' };
     if (request.headers.get('if-none-match') === etag) {
       return new NextResponse(null, { status: 304, headers });

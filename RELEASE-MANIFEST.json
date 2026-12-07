@@ -2,7 +2,7 @@
   "version": "11.0.0",
   "release": "loading-and-switching",
   "baselineCommit": "8902b548316e9b7fdee02b65e9372fb5ebb89e8b",
-  "verifiedOn": "2026-12-06",
+  "verifiedOn": "2026-12-07",
   "verification": {
     "sourceModules": 303,
     "productionBuild": "passed",
@@ -325,8 +325,8 @@
       "sha256": "342f65f8debfc42d52dc3597b2de12196c2eb607c0436d1633d5e62f64f6a745"
     },
     "app/api/vault/route.js": {
-      "bytes": 3062,
-      "sha256": "2916f9434a60636a6cfc38436cf1dd6d2faff104e2e0e506e9cb1df44fca62a7"
+      "bytes": 4312,
+      "sha256": "3893ca49140726b18349435bca96522fee5de1ac0c297d4fe4036748f4a956ee"
     },
     "app/api/vixsrc/route.js": {
       "bytes": 2201,
@@ -345,8 +345,8 @@
       "sha256": "5d5aeb87bec9f01accf871b0e2c519837271f6d0b0deb0e65affd9d6b579326a"
     },
     "app/api/watch/source/route.js": {
-      "bytes": 6664,
-      "sha256": "46b5ce66ac98b6198f7b903fcf30c129c4f47fae91a3203344a54dd26c303968"
+      "bytes": 8162,
+      "sha256": "15ad18500cabf40b44e9f59b95e161c216c0c5f4cb29653996ca87cdfa033fb7"
     },
     "app/classics/[id]/page.js": {
       "bytes": 205,
@@ -441,16 +441,16 @@
       "sha256": "5b9540800305688030aaed6fe2392e52506815d185d763e8f97e131e4be8ff38"
     },
     "app/vault/page.js": {
-      "bytes": 18217,
-      "sha256": "99fc0e14e63fe5a15172535f612ceef8142459e357da2098755cd018c2e4a0fb"
+      "bytes": 19661,
+      "sha256": "e2068ba5c47f85c0a46331762e1465cc0a352dc064bfc620169d925ec5865e4c"
     },
     "app/vault/vault-lens.css": {
       "bytes": 9877,
       "sha256": "eb9dfaaef79ab994fad4e1081d154e5720d5a9bc1b2a21d1b53ec2d7a7f9af41"
     },
     "app/watch/[type]/[tmdbId]/page.js": {
-      "bytes": 35860,
-      "sha256": "433cd516ac5969883ce91d9e93561cf2f2a2480d2a4edf9b7d3fbc19f80ab2a2"
+      "bytes": 37131,
+      "sha256": "a4941ac3eee6648e7baf12155ac1090148fb901111d468d3bb8574ab363a2ffa"
     },
     "CHANGELOG.md": {
       "bytes": 57569,
@@ -849,8 +849,8 @@
       "sha256": "015d9c8d9c2d908fa4463f5e93d141be96a07d5922f5fb76fc8d1b1d77a513be"
     },
     "hooks/useWatch.js": {
-      "bytes": 12740,
-      "sha256": "c1ae08ed2ebe4b7ea3b00bae3677a5d9cc6057181036ed497fc0954f4a139b0d"
+      "bytes": 15060,
+      "sha256": "917dad326f142f7b3a627b7ea9db3e7b8f8dfb902eb4edc908bb538de123b5b6"
     },
     "instrumentation.js": {
       "bytes": 3460,
@@ -905,8 +905,8 @@
       "sha256": "df96c6567133cb26649bd1fa962ce0d8ed8ac55c33714ec42bf41cd3a049cb56"
     },
     "lib/clientCache.js": {
-      "bytes": 2357,
-      "sha256": "86a17d548521bee58639d7a79699e328adefe23406c78813226493eb379baf23"
+      "bytes": 3606,
+      "sha256": "b54a9f5d965dd3b4fa864698e871d1820db78ab9434791d831c8ecea3763c577"
     },
     "lib/db.js": {
       "bytes": 1381,
@@ -1021,12 +1021,12 @@
       "sha256": "a32be220394d3b1fd121abc36561e1bd277665bc37679b6696fb5b108bdb3957"
     },
     "lib/moviesda/series.js": {
-      "bytes": 24181,
-      "sha256": "ccdfdb8cb5f914ddc402cb42b86aa6bf6279955dc6b9c1e43a620dfad99f6b92"
+      "bytes": 31368,
+      "sha256": "82326a06e1a4c0ca9b14353c625020db6c936e6576579579e4a56a17d5e7740b"
     },
     "lib/moviesdaSource.js": {
-      "bytes": 6378,
-      "sha256": "b185271ed4d920bd63586bc1b08c10de361ef9f0724b142afa5b1040027cee10"
+      "bytes": 7715,
+      "sha256": "169be9ff194f6cb306d36b4f8aa2ce79c6db724fa829521550bcaaa9f04945aa"
     },
     "lib/musicApi.js": {
       "bytes": 46612,
@@ -1261,8 +1261,8 @@
       "sha256": "741d4e55844a8161e8cd585f2cc75a6befe857d4a7b375747e57246b3bd5bc43"
     },
     "lib/vaultSummary.js": {
-      "bytes": 563,
-      "sha256": "8e9bd7e612456cd92c0dbc250a0bd3465e98a667c49d19aae980c467527e0230"
+      "bytes": 3467,
+      "sha256": "612e46ba519c23427e85deaba29a12ee038b4c93848935a10aad37f0009217d7"
     },
     "lib/vodM3u.js": {
       "bytes": 17009,
@@ -1361,8 +1361,8 @@
       "sha256": "e2d0cd72a5808dc8322f6c8468047acf14a90efc570ff797220a3af61f220a9a"
     },
     "package.json": {
-      "bytes": 2292,
-      "sha256": "190e0d6552a5572dada6129301977393b4232e3e034feb7c98db1be88a27ec7b"
+      "bytes": 2454,
+      "sha256": "9cc80184ea003f749c2064e644e6d11cfbf5903b934cca694037b0154292a2ed"
     },
     "postcss.config.js": {
       "bytes": 83,
@@ -1549,8 +1549,12 @@
       "sha256": "95d477641795403af5789231254016d2f1630e63d713a0cd9423ee39461bd401"
     },
     "scripts/test-moviesda-series.cjs": {
-      "bytes": 9949,
-      "sha256": "2ea5af3519cb4882c8b7b4adbf9c728be2904726363ce874b98093c8e4674563"
+      "bytes": 14857,
+      "sha256": "171e947f5e5f33ce7dc935b7ac3dc1eea96a7de0a3b33756580652a6e0903875"
+    },
+    "scripts/test-moviesda-source-cache.cjs": {
+      "bytes": 5703,
+      "sha256": "f69db459ccd08ba5bd96ea598dab8713a7928c58cb7613317047aa1fd548b62c"
     },
     "scripts/test-music-browser.cjs": {
       "bytes": 7803,
@@ -1619,6 +1623,10 @@
     "scripts/test-vault-source-order.mjs": {
       "bytes": 945,
       "sha256": "b7ba11c976c3724bbaa8b65e630d389784cac5ccda165a283d42fefdd1752276"
+    },
+    "scripts/test-vault-summary.cjs": {
+      "bytes": 7167,
+      "sha256": "b13e6e7c098b842409f81bef87b41305fa8d6a8d43006f14bf4f549f33b3dca4"
     },
     "scripts/test-viduki.mjs": {
       "bytes": 1644,
