@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { LIVE_CATEGORIES } from '@/lib/live/categories';
 import { readJson } from '@/lib/apiRead';
 import { groupMatches } from '@/lib/live/catalogue';
-import { currentProgramme } from '@/lib/live/guide';
+import { channelProgrammes, currentProgramme } from '@/lib/live/guide';
 import LivePlayer from './Player';
 import EmptyState from '@/components/EmptyState';
 import useIsDesktop from './hooks/useIsDesktop';
@@ -41,12 +41,14 @@ export default function LivePage() {
     const timer = setInterval(() => { setClock(Date.now()); loadGuide(); }, 60000);
     return () => { alive = false; clearInterval(timer); };
   }, []);
-  const programmeFor = (group) => {
+  const guideIds = (group) => {
     const jio = group?.sourceId?.startsWith('jio-');
     const ids = (group?.variants || []).map(v => v.tvgId).filter(Boolean)
       .flatMap(id => /^\d+$/.test(id) ? (jio ? [id, `jtv${id}`] : []) : [id]);
-    return currentProgramme(guide.programmes, [group?.id, ...ids], clock, [group?.name, group?.altName], guide.channels);
+    return [group?.id, ...ids];
   };
+  const programmeFor = (group) => currentProgramme(guide.programmes, guideIds(group), clock, [group?.name, group?.altName], guide.channels);
+
 
   // A stream the viewer picked by hand from another source, for this channel.
   const [override, setOverride] = useState(null);
@@ -59,6 +61,9 @@ export default function LivePage() {
     channels, status, error, setReloadKey, load, active, setActive,
     sources, source, sourceLabel, defaultSource, chooseSource,
   } = useLiveCatalogue(deepChannelId || '');
+  const schedule = active ? channelProgrammes(guide.programmes, guideIds(active), clock, [active.name, active.altName], guide.channels).slice(0, 4) : [];
+  const timeLabel = (time) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dayLabel = (time) => new Date(time).toDateString() === new Date(clock).toDateString() ? '' : `${new Date(time).toLocaleDateString([], { weekday: 'short' })} `;
   const listRef = useRef(null);
   const sentinelRef = useRef(null);
   const [visibleCount, setVisibleCount] = useState(GRID_PAGE);
@@ -345,6 +350,20 @@ export default function LivePage() {
           </div>
 
           {active ? (
+            <section className="jlv-schedule" aria-label={`${active.name} programme schedule`}>
+              <h3>On {active.name}</h3>
+              {schedule.length ? <div className="jlv-schedule-grid">{schedule.map((programme, index) => {
+                const isNow = programme.start <= clock && clock < programme.end;
+                return <article className={`jlv-schedule-card${isNow ? ' is-current' : ''}`} key={`${programme.channelId}-${programme.start}-${index}`}>
+                  <span>{isNow ? 'On now' : 'Upcoming'} · {dayLabel(programme.start)}{timeLabel(programme.start)} – {timeLabel(programme.end)}</span>
+                  <strong>{programme.title}</strong>
+                  {isNow ? <span className="jlv-program-progress" role="progressbar" aria-label={`${programme.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.max(0, Math.min(100, (clock - programme.start) / (programme.end - programme.start) * 100)))}><span style={{ width: `${Math.max(0, Math.min(100, (clock - programme.start) / (programme.end - programme.start) * 100))}%` }} /></span> : null}
+                </article>;
+              })}</div> : <p className="jlv-schedule-empty">Programme information unavailable for this channel.</p>}
+            </section>
+          ) : null}
+
+          {active ? (
             <div className="jlv-nowline">
               <span className="jlv-now-name" title={active.name}>{active.name}</span>
               <span className="jlv-now-source">· {override ? `${override.label} · picked by hand` : pageSourceLabel}{programmeFor(active) ? ` · ${programmeFor(active).title}` : ' · Programme information unavailable'}</span>
@@ -380,7 +399,6 @@ export default function LivePage() {
           <div ref={listRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-width:thin] lg:p-3">
             {status === 'ready' && !query.trim() && category === 'all' && channels.length ? <>
               {favs.length ? <section className="jlv-featured" aria-label="Favourite channels"><h4>Your favourites</h4><div className="jlv-featured-row">{channels.filter(group => favSet.has(group.id)).slice(0, 6).map(group => <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>{group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>{programmeFor(group)?.title || 'Programme information unavailable'}</small></button>)}</div></section> : null}
-              <section className="jlv-featured" aria-label="Now on TV"><h4>Now on TV</h4><div className="jlv-featured-row">{[...scoped].sort((a, b) => Number(favSet.has(b.id)) - Number(favSet.has(a.id))).slice(0, 6).map(group => { const now = programmeFor(group); return <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>{group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>{now?.title || 'Programme information unavailable'}</small>{now ? <span className="jlv-program-progress" role="progressbar" aria-label={`${now.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(now.progress)}><span style={{ width: `${now.progress}%` }} /></span> : null}</button>; })}</div></section>
             </> : null}
             {status === 'loading' ? (
               <div className="jlv-skeletons" aria-label="Loading channels">

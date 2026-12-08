@@ -56,6 +56,10 @@ export async function GET() {
   } catch { /* retain last good feed; expired programmes are never shown */ }
   if (!cache || cache.url !== url) return NextResponse.json({ configured: true, programmes: [], channels: [], error: 'Guide temporarily unavailable' }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
   const now = Date.now();
-  const programmes = cache.programmes.filter(row => row.start <= now && now < row.end);
+  // Keep the current programme and a small upcoming schedule per channel.
+  const counts = new Map();
+  const programmes = cache.programmes.filter(row => row.end > now && row.start < now + 24 * 60 * 60 * 1000)
+    .sort((a, b) => a.start - b.start)
+    .filter(row => { const key = row.channelId.toLowerCase(); const count = counts.get(key) || 0; counts.set(key, count + 1); return count < 4; });
   return NextResponse.json({ configured: true, programmes, channels: cache.channels, updatedAt: cache.at, stale: now - cache.at > TTL }, { headers: { 'Cache-Control': 'private, max-age=60' } });
 }

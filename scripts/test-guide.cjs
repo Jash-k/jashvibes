@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 (async () => {
-  const { normalizeGuide, currentProgramme } = await import('../lib/live/guide.js');
+  const { normalizeGuide, currentProgramme, channelProgrammes } = await import('../lib/live/guide.js');
   const { parseXmltv, parseXmltvDate } = await import('../lib/live/xmltv.js');
   const mid = Date.parse('2026-01-01T11:00:00Z');
   const items = normalizeGuide({ programmes: [
@@ -22,6 +22,11 @@ const assert = require('node:assert/strict');
   assert.equal(currentProgramme(parsed.programmes, ['jtv419'], mid).title, 'Film & Music');
   assert.equal(currentProgramme(parsed.programmes, [], mid, ['Jaya TV & HD'], parsed.channels).title, 'Film & Music');
   assert.equal(currentProgramme(parsed.programmes, [], mid, ['Jaya TV & HD'], [...parsed.channels, {id:'other',names:['Jaya TV & HD']}]), null, 'ambiguous names must not guess');
+  const upcoming = [...parsed.programmes, { channelId: 'jtv419', title: 'Next show', start: mid + 3600000, end: mid + 7200000 }, { channelId: 'other', title: 'Other channel', start: mid, end: mid + 3600000 }];
+  assert.deepEqual(channelProgrammes(upcoming, ['JTV419'], mid).map(p => p.title), ['Film & Music', 'Next show']);
+  assert.deepEqual(channelProgrammes(upcoming, [], mid, ['Jaya TV & HD'], parsed.channels).map(p => p.title), ['Film & Music', 'Next show']);
+  assert.equal(channelProgrammes(upcoming, [], mid, ['Jaya TV & HD'], [...parsed.channels, { id: 'other', names: ['Jaya TV & HD'] }]).length, 0);
+  assert.equal(channelProgrammes(upcoming, ['jtv419'], mid + 7200000).length, 0);
   await assert.rejects(() => parseXmltv('<html>bad response</html>'));
   console.log('PASS programme guide: JSON, XMLTV, timezones, expiry, ID and unambiguous name matching');
 })().catch(err => { console.error(err); process.exitCode = 1; });
