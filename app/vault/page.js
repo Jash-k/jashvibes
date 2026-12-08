@@ -39,6 +39,16 @@ export default function VaultPage() {
   const [refreshing, setRefreshing] = useState(false), [tab, setTab] = useState('all');
   const [query, setQuery] = useState(''), [sort, setSort] = useState('source'), [dense, setDense] = useState(false);
   const [filters, setFilters] = useState(EMPTY), [visible, setVisible] = useState(STEP);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersMenu = useRef(null), filtersButton = useRef(null);
+  useEffect(() => {
+    if (!filtersOpen) return undefined;
+    const outside = (event) => { if (!filtersMenu.current?.contains(event.target)) setFiltersOpen(false); };
+    const escape = (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setFiltersOpen(false); filtersButton.current?.focus(); } };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true); };
+  }, [filtersOpen]);
   const request = useRef(null), sentinel = useRef(null), handled = useRef(false), content = useRef(null);
   const router = useRouter();
   useEffect(() => {
@@ -162,22 +172,33 @@ export default function VaultPage() {
     return result;
   }, [collection, filters, needle, data?.facets]);
   const count = (dimension, value) => counts[dimension]?.[value] || 0;
-  const chips = [...filters.qualities.map((q) => ({ key: q, label: q, remove: () => patch({ qualities: filters.qualities.filter((v) => v !== q) }) })), ...Object.entries(filters).filter(([k, v]) => k !== 'qualities' && v).map(([k, v]) => ({ key: k, label: k === 'rating' ? v === 'unrated' ? 'Unrated' : `${v}+ rating` : k === 'sources' ? `${v} sources` : k === 'language' ? data?.facets?.languages?.find((x) => x.code === v)?.label || v : v, remove: () => patch({ [k]: '' }) }))];
   const selected = VAULT_TABS.find((item) => item.id === tab);
-  const options = (dimension, values, key) => <div className="vl-options">{values.map((value) => { const active = key === 'qualities' ? filters.qualities.includes(value) : filters[key] === value; const total = count(dimension, value); return <button type="button" key={value} aria-pressed={active} disabled={!active && !total} onClick={() => patch({ [key]: key === 'qualities' ? active ? filters.qualities.filter((v) => v !== value) : [...filters.qualities, value] : active ? '' : value })}>{value === 'unrated' ? 'Unrated' : value}<small>{total}</small></button>; })}</div>;
+  const activeCount = filters.qualities.length + ['era', 'rating', 'language', 'sources', 'letter'].filter(key => filters[key]).length + Number(tab !== 'all') + Number(sort !== 'source') + Number(dense);
+  const resetControls = () => { setFilters(EMPTY); setTab('all'); setSort('source'); setDense(false); };
   return <main className="jv-vault-page jv-rail-shift vl-page">
     <section className="vl-content" ref={content}>
       <header className="vl-header jv-ambient-header">{movies[0]?.poster ? <div aria-hidden="true" className="jv-header-halo" style={{ backgroundImage: `url("${movies[0].poster}")` }} /> : null}<div><h1 className="vl-wordmark" aria-label="MoViE VaULT"><span className="vl-wordmark-movie">MoViE</span>{' '}<span className="vl-wordmark-vault">VaULT</span></h1></div><div className="vl-header-actions"><Link href="/classics" className="vl-refresh vl-retro"><Icon name="film" className="h-4 w-4"/>ReTro</Link><button type="button" className="vl-refresh vl-refresh-icon" disabled={refreshing} onClick={() => load(true)} aria-label={refreshing ? 'Refreshing Vault' : 'Refresh Vault'} title={refreshing ? 'Refreshing…' : 'Refresh Vault'} aria-busy={refreshing}><Icon name="refresh" className={`h-4 w-4${refreshing ? ' vl-refresh-spinning' : ''}`}/></button></div></header>
       <label className="vl-search"><Icon name="search" className="h-5 w-5"/><span className="sr-only">Search titles or year</span><input type="search" placeholder="Search titles or year…" value={query} onChange={(event) => setQuery(event.target.value)}/>{query ? <button type="button" aria-label="Clear search" onClick={() => setQuery('')}>×</button> : null}</label>
-      <div className="vl-chip-rail" aria-label="Filter Vault titles">
-        <div className="vl-chip-group"><span>Collection</span><button type="button" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All ({movies.length})</button>{VAULT_TABS.map(item => <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => setTab(tab === item.id ? 'all' : item.id)}>{item.label} ({tabCounts[item.id] || 0})</button>)}</div>
-        <div className="vl-chip-group"><span>Quality</span>{options('quality', ['1080p', '720p', 'HD', '360p'], 'qualities')}</div>
-        <div className="vl-chip-group"><span>Year</span>{options('year', ERAS, 'era')}</div>
-        <div className="vl-chip-group"><span>Rating</span>{options('rating', ['5', '6', '7', '8', 'unrated'], 'rating')}</div>
-        <div className="vl-chip-group"><span>Sources</span>{options('sources', ['1', '2', '3–4', '5+'], 'sources')}</div>
-        <div className="vl-chip-group"><label>Language <select value={filters.language} onChange={e => patch({ language: e.target.value })}><option value="">Any language</option>{(data?.facets?.languages || []).map(item => <option key={item.code} value={item.code}>{item.label} ({count('language', item.code)})</option>)}<option value="unknown">Unknown ({count('language', 'unknown')})</option></select></label><label>Sort <select value={sort} onChange={e => setSort(e.target.value)}><option value="source">MoviesDa order</option><option value="latest">Latest updates</option><option value="added">Recently added</option><option value="year">Release year</option><option value="rating">Top rated</option><option value="az">A–Z</option><option value="sources">Most sources</option></select></label><button type="button" aria-pressed={dense} onClick={() => setDense(!dense)}>{dense ? 'Dense' : 'Cozy'}</button></div>
+      <div className="vl-filter-toolbar" ref={filtersMenu}>
+        <button ref={filtersButton} type="button" className="vl-filter-trigger" aria-expanded={filtersOpen} aria-controls="vault-filter-menu" onClick={() => setFiltersOpen(value => !value)}>
+          <span aria-hidden="true">☰</span><span>Filters &amp; sort</span>{activeCount ? <span className="vl-filter-count" aria-label={`${activeCount} active settings`}>{activeCount}</span> : null}<span className="vl-filter-caret" aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+        </button>
+        {filtersOpen ? <div id="vault-filter-menu" className="vl-filter-menu" role="region" aria-label="Vault filters and sorting">
+          <div className="vl-filter-menu-head"><div><strong>Refine your Vault</strong><p>Changes apply instantly</p></div><button type="button" onClick={resetControls} disabled={!activeCount}>Reset all</button></div>
+          <div className="vl-filter-fields">
+            <label>Category<select value={tab} onChange={e => setTab(e.target.value)}><option value="all">All titles ({movies.length})</option>{VAULT_TABS.map(item => <option key={item.id} value={item.id}>{item.label} ({tabCounts[item.id] || 0})</option>)}</select></label>
+            <label>Sort by<select value={sort} onChange={e => setSort(e.target.value)}><option value="source">MoviesDa order</option><option value="latest">Latest updates</option><option value="added">Recently added</option><option value="year">Release year</option><option value="rating">Top rated</option><option value="az">A–Z</option><option value="sources">Most sources</option></select></label>
+            <fieldset className="vl-filter-quality"><legend>Quality <span>Choose any</span></legend><div>{['1080p', '720p', 'HD', '360p'].map(value => { const active = filters.qualities.includes(value), total = count('quality', value); return <label key={value}><input type="checkbox" checked={active} disabled={!active && !total} onChange={() => patch({ qualities: active ? filters.qualities.filter(item => item !== value) : [...filters.qualities, value] })}/><span>{value} <small>({total})</small></span></label>; })}</div></fieldset>
+            <label>Release era<select value={filters.era} onChange={e => patch({ era: e.target.value })}><option value="">Any year</option>{ERAS.map(value => <option key={value} value={value} disabled={!count('year', value) && filters.era !== value}>{value} ({count('year', value)})</option>)}</select></label>
+            <label>Minimum rating<select value={filters.rating} onChange={e => patch({ rating: e.target.value })}><option value="">Any rating</option>{['5','6','7','8','unrated'].map(value => <option key={value} value={value} disabled={!count('rating', value) && filters.rating !== value}>{value === 'unrated' ? 'Unrated' : `${value}+ stars`} ({count('rating', value)})</option>)}</select></label>
+            <label>Language<select value={filters.language} onChange={e => patch({ language: e.target.value })}><option value="">Any language</option>{(data?.facets?.languages || []).map(item => <option key={item.code} value={item.code} disabled={!count('language', item.code) && filters.language !== item.code}>{item.label} ({count('language', item.code)})</option>)}<option value="unknown" disabled={!count('language', 'unknown') && filters.language !== 'unknown'}>Unknown ({count('language', 'unknown')})</option></select></label>
+            <label>Source count<select value={filters.sources} onChange={e => patch({ sources: e.target.value })}><option value="">Any number</option>{['1', '2', '3–4', '5+'].map(value => <option key={value} value={value} disabled={!count('sources', value) && filters.sources !== value}>{value} sources ({count('sources', value)})</option>)}</select></label>
+            <label>Title starts with<select value={filters.letter} onChange={e => patch({ letter: e.target.value })}><option value="">Any letter</option>{ALPHABET.map(value => <option key={value} value={value} disabled={!count('letter', value) && filters.letter !== value}>{value} ({count('letter', value)})</option>)}</select></label>
+            <label>Grid density<select value={dense ? 'dense' : 'cozy'} onChange={e => setDense(e.target.value === 'dense')}><option value="cozy">Cozy</option><option value="dense">Dense</option></select></label>
+          </div>
+          <div className="vl-filter-menu-foot"><span aria-live="polite">{results.length} matching titles</span><button type="button" onClick={() => { setFiltersOpen(false); filtersButton.current?.focus(); }}>Done</button></div>
+        </div> : null}
       </div>
-      {chips.length ? <div className="vl-cuts"><span>Your cut:</span>{chips.map((chip) => <button type="button" key={chip.key} onClick={chip.remove} aria-label={`Remove ${chip.label}`}>{chip.label} ×</button>)}<button type="button" onClick={() => setFilters(EMPTY)}>Clear filters</button></div> : null}
       <div className="vl-results-head"><h2>{query.trim() ? 'Search Vault' : selected?.label || 'All titles'}</h2><span>{results.length} titles · {sort === 'latest' ? 'Latest catalogue updates' : 'Filtered catalogue'}</span></div>
       {error ? <EmptyState title="Vault unavailable" message={error} errorRef="vault-catalogue" action={{ label: 'Retry', onClick: () => load(true) }} /> : null}
       {status === 'loading' ? <SkeletonGrid/> : null}
@@ -185,7 +206,6 @@ export default function VaultPage() {
       {status === 'ready' ? <div className={`vl-grid ${dense ? 'is-dense' : ''}`} ref={reveal}>{sorted.slice(0, visible).map((movie, index) => <VaultTile key={movie.id} movie={movie} index={index} onPlay={play}/>)}</div> : null}
       {visible < results.length ? <div className="vl-more" ref={sentinel}><button type="button" onClick={() => setVisible((v) => v + STEP)}>Show more titles</button></div> : null}
     </section>
-    {status === 'ready' && results.length > 30 ? <nav className="vl-az-index" aria-label="Filter titles by first letter">{ALPHABET.map(letter => <button key={letter} type="button" disabled={!count('letter', letter) && filters.letter !== letter} aria-pressed={filters.letter === letter} onClick={() => { patch({ letter: filters.letter === letter ? '' : letter }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{letter}</button>)}</nav> : null}
     {/* AuthGate supplies the shared MobileDock on /vault; do not mount a duplicate. */}
   </main>;
 }
