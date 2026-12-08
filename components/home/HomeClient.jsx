@@ -11,6 +11,7 @@ import { POSTER_SIZES_ATTR, tmdbImageSrcSet } from '@/lib/tmdbPoster';
 import Icon from '@/components/Icons';
 import { parseReleaseQuality } from '@/lib/quality';
 import { isFavoriteItem, makeWatchKey, toggleFavoriteItem, useLibraryVersion } from '@/lib/watchStore';
+import { getContinueWatching, removeContinueWatching, subscribeContinueWatching } from '@/lib/continueWatching';
 import RailFocus from '@/components/rail/RailFocus';
 
 // The command palette is a 252-line modal that only exists after the user presses
@@ -421,6 +422,8 @@ function CatalogRow({ id, label, items = [], info, status, error, onMore, onItem
  * everything else here still loads and revalidates on the client as it always did.
  */
 export default function HomeClient({ initialHero = null }) {
+  const [continuing, setContinuing] = useState([]);
+  useEffect(() => { const update = () => setContinuing(getContinueWatching()); update(); return subscribeContinueWatching(update); }, []);
   const [movies, setMovies] = useState([]);
   const [series, setSeries] = useState([]);
   const router = useRouter();
@@ -475,6 +478,20 @@ export default function HomeClient({ initialHero = null }) {
     () => liveHeroSlide || buildHeroSlide(pickHeroItem(featuredItems)),
     [liveHeroSlide, featuredItems],
   );
+
+  const heroSlides = useMemo(() => {
+    const first = focusSlide || initialHero;
+    const rest = featuredItems.map(buildHeroSlide).filter(Boolean);
+    const seen = new Set();
+    return [first, ...rest].filter((slide) => { if (!slide) return false; const id = slide.href || slide.title; if (seen.has(id)) return false; seen.add(id); return true; }).slice(0, 3);
+  }, [focusSlide, initialHero, featuredItems]);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  useEffect(() => {
+    if (heroPaused || heroSlides.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => setHeroIndex((index) => (index + 1) % heroSlides.length), 8000);
+    return () => clearInterval(timer);
+  }, [heroPaused, heroSlides.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -649,9 +666,24 @@ export default function HomeClient({ initialHero = null }) {
     <main className="jv-rail-shift min-h-dvh overflow-x-hidden bg-ink-0 text-txt-1">
       {/* `focusSlide` wins as soon as the client fetch lands; until then the
             server-rendered slide is already on screen. */}
-      <RailFocus slide={focusSlide || initialHero} eyebrow={null} onWatchOpen={openTitle} />
+      <div onMouseEnter={() => setHeroPaused(true)} onMouseLeave={() => setHeroPaused(false)} onFocus={() => setHeroPaused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHeroPaused(false); }}><RailFocus slide={heroSlides[heroIndex % Math.max(1, heroSlides.length)] || null} eyebrow={null} onWatchOpen={openTitle} />{heroSlides.length > 1 ? <div className="jv-hero-pagination" aria-label="Featured titles">{heroSlides.map((slide, index) => <button key={slide.href || slide.title} type="button" aria-label={`Show featured title ${index + 1}: ${slide.title}`} aria-current={index === heroIndex % heroSlides.length ? 'true' : undefined} onClick={() => setHeroIndex(index)} />)}</div> : null}</div>
 
       <section ref={revealRef} className="mx-auto flex w-full max-w-[1500px] flex-col gap-7 px-4 pb-20 pt-5 sm:px-6 sm:gap-9 lg:px-8">
+        {continuing.length ? <section aria-labelledby="continue-heading">
+          <h2 id="continue-heading" className="mb-4 text-xl font-black text-txt-1">Continue watching</h2>
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {continuing.map((item) => <div key={item.key} className="relative w-36 shrink-0 sm:w-44">
+              <Link href={item.href} className="block overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 hover:border-red-500/60">
+                <div className="aspect-[2/3] bg-zinc-800">{item.posterUrl ? <img src={item.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center p-3 text-center text-sm">{item.title}</div>}</div>
+                <div className="p-3"><p className="truncate text-sm font-bold">{item.title}</p>
+                  {item.season ? <p className="text-xs text-zinc-400">S{item.season} E{item.episode}</p> : null}
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-label={`${item.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.position / item.duration * 100)}><div className="h-full bg-red-500" style={{ width: `${Math.min(100, Math.max(0, item.position / item.duration * 100))}%` }} /></div>
+                </div>
+              </Link>
+              <button type="button" onClick={() => removeContinueWatching(item.key)} aria-label={`Remove ${item.title} from Continue watching`} className="absolute right-2 top-2 rounded-full bg-black/80 px-2 py-1 text-white">×</button>
+            </div>)}
+          </div>
+        </section> : null}
         {scrapeStatus === 'error' && scrapeError ? (
           <RowStatus tone="error">{scrapeError}</RowStatus>
         ) : null}

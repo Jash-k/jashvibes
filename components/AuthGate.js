@@ -222,11 +222,12 @@ export default function AuthGate({ children }) {
     const showRail = wantsRail(pathname) && !ownsOwnChrome(pathname);
     return (
       <>
+        <a href="#jv-main-content" className="jv-skip-link">Skip to content</a>
         {showRail ? <RailNav onOpenSearch={() => setPaletteOpen(true)} /> : null}
         {/* One keyed wrapper: every pathname change re-runs the content fade-in. While a
             switch is in flight it also carries the blur — applied at mount if the load is
             still running, so a freshly committed page never flashes sharp before it blurs. */}
-        <div key={pathname} className={`jv-route-content${!ownsOwnChrome(pathname) ? ' jv-mobile-chrome' : ''}${veil.blurring ? ' is-loading' : ''}`} aria-busy={veil.blurring || undefined}>
+        <div id="jv-main-content" tabIndex={-1} key={pathname} className={`jv-route-content${!ownsOwnChrome(pathname) ? ' jv-mobile-chrome' : ''}${veil.blurring ? ' is-loading' : ''}`} aria-busy={veil.blurring || undefined}>
           {children}
         </div>
         {veil.visible ? <LoadVeil revealing={veil.revealing} label={veil.label} /> : null}
@@ -241,7 +242,8 @@ export default function AuthGate({ children }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            aria-label="Search"
+            aria-label="Open section search (Ctrl or Command K)"
+            title="Search this section (⌘K / Ctrl+K)"
             className={`jv-search-orb fixed left-2 top-2 z-[90] grid place-items-center rounded-full text-zinc-100 transition active:scale-95${ownsOwnChrome(pathname) ? ' is-bare' : ''}`}
           >
             <Icon name="search" className="h-5 w-5" />

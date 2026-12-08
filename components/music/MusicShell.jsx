@@ -34,6 +34,14 @@ export default function MusicShell() {
   const [notice, setNotice] = useState('');
   const media = useRef(null);
   const provider = useRef(music); provider.current = music;
+  useEffect(() => {
+    const filter = (event) => {
+      if (event.detail?.scope !== 'music') return;
+      provider.current.backToAlbums(); setTabState('tracks'); setQuery(event.detail.query); setLibraryOpen(true); setFull(false);
+    };
+    window.addEventListener('jv:palette-filter', filter);
+    return () => window.removeEventListener('jv:palette-filter', filter);
+  }, []);
   const initialized = useRef(false);
   const [restored, setRestored] = useState(false);
 

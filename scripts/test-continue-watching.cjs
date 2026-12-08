@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict');
+(async () => {
+  const values = new Map();
+  global.localStorage = { getItem: (k) => values.get(k) || null, setItem: (k, v) => values.set(k, v) };
+  global.window = { dispatchEvent() {}, addEventListener() {}, removeEventListener() {} };
+  const { getContinueWatching, saveContinueWatching, removeContinueWatching } = await import('../lib/continueWatching.js');
+  const entry = { key: 'movie:1', title: 'A', href: '/watch/movie/1', season: 0, episode: 0 };
+  saveContinueWatching(entry, 100, 1000);
+  assert.equal(getContinueWatching()[0].position, 100);
+  saveContinueWatching(entry, 200, 1000);
+  assert.equal(getContinueWatching().length, 1);
+  assert.equal(getContinueWatching()[0].position, 200);
+  saveContinueWatching(entry, 980, 1000);
+  assert.equal(getContinueWatching().length, 0);
+  saveContinueWatching(entry, 40, Infinity);
+  assert.equal(getContinueWatching().length, 0);
+  saveContinueWatching(entry, 100, 1000); removeContinueWatching(entry.key);
+  assert.equal(getContinueWatching().length, 0);
+  console.log('PASS continue watching: update, completion, live/unknown duration and removal');
+})().catch((err) => { console.error(err); process.exitCode = 1; });

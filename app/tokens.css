@@ -1,0 +1,8 @@
+/* Shared scale: use these variables for new surfaces and interaction timing. */
+:root {
+  --jv-text-xs: .75rem; --jv-text-sm: .875rem; --jv-text-base: 1rem;
+  --jv-text-lg: 1.25rem; --jv-text-xl: 1.5rem; --jv-text-display: clamp(2rem, 5vw, 4rem);
+  --jv-space-1: .25rem; --jv-space-2: .5rem; --jv-space-3: .75rem; --jv-space-4: 1rem; --jv-space-6: 1.5rem;
+  --jv-duration-fast: 150ms; --jv-duration-normal: 250ms; --jv-duration-slow: 400ms;
+  --jv-focus-color: #fbbf24; --jv-focus-width: 2px; --jv-focus-offset: 3px;
+}

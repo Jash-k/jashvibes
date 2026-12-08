@@ -1,4 +1,5 @@
 'use client';
+import { getContinueWatching, saveContinueWatching, removeContinueWatching } from '@/lib/continueWatching';
 // Universal Live Player — v11.1: HLS/DASH/DRM/MPEGTS unified
 
 // Shaka's own stylesheet travels with the player instead of the root layout: it is 24 KB of
@@ -210,6 +211,44 @@ export function JashPlayer(props) {
   const setVideoRef = engine.setVideoRef;
   const videoEl = videoElProp || engine.videoEl;
 
+  // Only the on-demand watch page opts in. The browser cannot inspect iframe players.
+  const resumeEntry = useRef(library.entry); resumeEntry.current = library.entry;
+  const resumeIdentity = `${library.watchKey || ''}:${library.entry?.season || 0}:${library.entry?.episode || 0}`;
+  useEffect(() => {
+    if (!videoEl || !library.persist || !library.watchKey || !resumeEntry.current) return undefined;
+    const entry = resumeEntry.current;
+    let restored = false, lastWrite = 0, ended = false;
+    const restore = () => {
+      if (restored || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) return;
+      restored = true;
+      const row = getContinueWatching().find((item) => item.key === entry.key && item.season === entry.season && item.episode === entry.episode);
+      if (row && row.position > 0 && row.position < videoEl.duration - 30) {
+        try { videoEl.currentTime = row.position; } catch { /* stream is not seekable */ }
+      }
+    };
+    const save = (force = false) => {
+      if (ended || !restored || videoEl.currentTime <= 0 || (!force && Date.now() - lastWrite < 5000)) return;
+      lastWrite = Date.now();
+      saveContinueWatching(entry, videoEl.currentTime, videoEl.duration);
+    };
+    const onTime = () => save();
+    const onPause = () => save(true);
+    const onEnded = () => { ended = true; removeContinueWatching(entry.key); };
+    videoEl.addEventListener('loadedmetadata', restore);
+    videoEl.addEventListener('timeupdate', onTime);
+    videoEl.addEventListener('pause', onPause);
+    videoEl.addEventListener('ended', onEnded);
+    window.addEventListener('pagehide', onPause);
+    if (videoEl.readyState >= 1) restore();
+    return () => {
+      save(true);
+      videoEl.removeEventListener('loadedmetadata', restore); videoEl.removeEventListener('timeupdate', onTime);
+      videoEl.removeEventListener('pause', onPause); videoEl.removeEventListener('ended', onEnded);
+      window.removeEventListener('pagehide', onPause);
+    };
+  }, [videoEl, library.persist, library.watchKey, resumeIdentity]);
+
+
   // A page-owned element is handed to the engine once; children are then
   // rendered untouched so React keeps reconciling it where it already is.
   useEffect(() => {
@@ -239,6 +278,7 @@ export function JashPlayer(props) {
   const [visible, setVisible] = useState(true);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [shortcutHelp, setShortcutHelp] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [locked, setLocked] = useState(false);
   const [pulse, setPulse] = useState(null);
@@ -794,6 +834,7 @@ export function JashPlayer(props) {
   // ------------------------------------------------------------------- keyboard
   useEffect(() => {
     const onKeyDown = (event) => {
+      if (event.key === 'Escape' && shortcutHelp) { event.preventDefault(); setShortcutHelp(false); return; }
       if (event.key === 'Escape' && (menu || contextMenu || locked)) {
         if (menu) setMenu(null);
         if (contextMenu) setContextMenu(null);
@@ -801,6 +842,7 @@ export function JashPlayer(props) {
         event.preventDefault();
         return;
       }
+      if (event.key === '?' && wrapRef.current?.contains?.(document.activeElement) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) && !event.target?.isContentEditable) { event.preventDefault(); setShortcutHelp((value) => !value); return; }
       const name = commandForKey(event, { enabled: true });
       if (!name) return;
       // Only swallow keys while the player (or fullscreen) has focus, so the
@@ -820,7 +862,7 @@ export function JashPlayer(props) {
       node?.removeEventListener?.('keydown', onKeyDown);
       if (isFullscreen) document.removeEventListener?.('keydown', onKeyDown, true);
     };
-  }, [contextMenu, isFullscreen, locked, menu, runCommand, wake]);
+  }, [contextMenu, isFullscreen, locked, menu, shortcutHelp, runCommand, wake]);
 
   // ---------------------------------------------------------------- hover preview
   const ratioFromClientX = useCallback((clientX) => {
@@ -1167,6 +1209,7 @@ export function JashPlayer(props) {
       )} ${landscapePhone ? 'jv-landscape-phone' : ''} ${className}`}
     >
       {videoNode}
+      {shortcutHelp ? <div className="absolute inset-0 z-[110] grid place-items-center bg-black/80 p-4" role="dialog" aria-label="Player keyboard shortcuts"><div className="rounded-xl border border-white/20 bg-zinc-950 p-5 text-sm"><h2 className="font-bold">Keyboard shortcuts</h2><p className="mt-2">Space: play or pause · ← / →: seek · ↑ / ↓: volume</p><p className="mt-2">F: fullscreen · M: mute · S: subtitles · ?: this help</p><button type="button" className="mt-4 rounded border border-white/30 px-3 py-1" onClick={() => { setShortcutHelp(false); wrapRef.current?.focus(); }}>Close</button></div></div> : null}
 
       {debugPlayer ? (
         <div className="pointer-events-none absolute left-2 top-2 z-[100] max-w-[75%] whitespace-pre-wrap rounded-lg bg-black/85 p-2 font-mono text-[10px] leading-relaxed text-lime-200">

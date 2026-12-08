@@ -843,6 +843,24 @@ function useMusicController(enabled) {
 }
 export default function MusicProvider({ children }) {
   const pathname = usePathname(); const music = useMusicController(pathname === '/music');
-  const mini = pathname !== '/music' && !pathname.startsWith('/watch') && pathname !== '/live' && music.playingTrack;
-  return <MusicContext.Provider value={music}>{children}<audio ref={music.videoRef} preload="auto" playsInline />{mini ? <div className="mu-global-mini"><Link href="/music">♪ {music.playingTrack.title}</Link><button onClick={music.togglePlay} type="button">{music.isPlaying ? 'Pause' : 'Play'}</button><button onClick={() => music.playNext()} type="button">Next</button><button className="mu-mini-close" onClick={music.closeMiniPlayer} type="button" aria-label="Stop music and close player" title="Stop music and close player">×</button></div> : null}</MusicContext.Provider>;
+  const mini = pathname !== '/music' && music.playingTrack;
+  const image = music.playingTrack?.image || music.playingTrack?.album_image || '';
+  const [tint, setTint] = useState('21,26,36');
+  useEffect(() => {
+    setTint('21,26,36');
+    if (!image) return;
+    let cancelled = false;
+    const art = new Image(); art.crossOrigin = 'anonymous';
+    art.onload = () => {
+      try {
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 16;
+        const context = canvas.getContext('2d'); context.drawImage(art, 0, 0, 16, 16);
+        const pixels = context.getImageData(0, 0, 16, 16).data;
+        let r=0,g=0,b=0,n=0; for(let i=0;i<pixels.length;i+=4) { if(pixels[i+3] < 128) continue; r+=pixels[i]; g+=pixels[i+1]; b+=pixels[i+2]; n++; }
+        if (!cancelled && n) setTint(`${Math.round(r/n*.38)},${Math.round(g/n*.38)},${Math.round(b/n*.38)}`);
+      } catch { /* Cross-origin art without CORS: keep the neutral tint. */ }
+    }; art.src = image;
+    return () => { cancelled = true; art.onload = null; };
+  }, [image]);
+  return <MusicContext.Provider value={music}>{children}<audio ref={music.videoRef} preload="auto" playsInline />{mini ? <div className="mu-global-mini" style={{ backgroundColor: `rgb(${tint})` }}><Link href="/music">♪ {music.playingTrack.title}</Link><button onClick={music.togglePlay} type="button">{music.isPlaying ? 'Pause' : 'Play'}</button><button onClick={() => music.playNext()} type="button">Next</button><button className="mu-mini-close" onClick={music.closeMiniPlayer} type="button" aria-label="Stop music and close player" title="Stop music and close player">×</button></div> : null}</MusicContext.Provider>;
 }

@@ -4,7 +4,7 @@ import { watchHref } from '@/lib/watch/policy';
 
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { tmdbImageSrcSet } from '@/lib/tmdbPoster';
 import Icon from '@/components/Icons';
 
@@ -15,10 +15,13 @@ export default function CommandPalette({ open, onClose }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
   const router = useRouter();
+  const pathname = usePathname();
+  const scope = pathname.startsWith('/vault') ? 'vault' : pathname.startsWith('/live') ? 'live' : pathname.startsWith('/music') ? 'music' : 'home';
+  const labels = { home: 'Search titles', vault: 'Filter Vault titles', live: 'Jump to a channel', music: 'Find music tracks' };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onClose ? onClose(!open) : null;
       }
@@ -45,6 +48,16 @@ export default function CommandPalette({ open, onClose }) {
 
   useEffect(() => {
     const trimmed = query.trim();
+    if (scope !== 'home') {
+      if (scope === 'live' && trimmed) {
+        const detail = { query: trimmed, results: [] };
+        window.dispatchEvent(new CustomEvent('jv:palette-live-search', { detail }));
+        setResults(detail.results);
+        setStatus('ready');
+        setSelectedIndex(0);
+      } else { setResults([]); setStatus('idle'); }
+      return;
+    }
     if (!trimmed) {
       setResults([]);
       setStatus('idle');
@@ -75,12 +88,21 @@ export default function CommandPalette({ open, onClose }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, scope]);
 
 
-  function openResult(item) { router.push(watchHref(item, 'home')); }
+  function openResult(item) {
+    if (scope === 'live') window.dispatchEvent(new CustomEvent('jv:palette-live-pick', { detail: item.id }));
+    else router.push(watchHref(item, 'home'));
+  }
+  function applySectionSearch() {
+    if (!query.trim()) return;
+    window.dispatchEvent(new CustomEvent('jv:palette-filter', { detail: { scope, query: query.trim() } }));
+    onClose(false);
+  }
 
   const handleKeyDownList = (e) => {
+    if ((scope === 'vault' || scope === 'music') && e.key === 'Enter') { e.preventDefault(); applySectionSearch(); return; }
     if (!results.length) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -107,7 +129,7 @@ export default function CommandPalette({ open, onClose }) {
       // the thing in front of the page it covers.
       role="dialog"
       aria-modal="true"
-      aria-label="Search"
+      aria-label={labels[scope]}
     >
       <div
         className="w-full max-w-2xl overflow-hidden rounded-3xl border border-white/15 bg-zinc-950/95 shadow-[0_25px_70px_rgba(0,0,0,0.85)] backdrop-blur-2xl transition-all"
@@ -120,8 +142,8 @@ export default function CommandPalette({ open, onClose }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDownList}
-            placeholder="Search Movies, Series, Live TV, Music... (↑↓ to navigate, ↵ to open)"
-            aria-label="Search movies, series, Live TV and music"
+            placeholder={labels[scope] + '…'}
+            aria-label={labels[scope]}
             className="w-full bg-transparent text-sm font-semibold text-white placeholder-zinc-500 outline-none sm:text-base"
           />
           <kbd className="hidden rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-bold text-zinc-400 sm:inline-block">
@@ -130,7 +152,11 @@ export default function CommandPalette({ open, onClose }) {
         </div>
 
         <div className="max-h-[min(65vh,28rem)] overflow-y-auto p-2">
-          {!query.trim() ? (
+          {scope !== 'home' && !query.trim() ? (
+            <p className="p-6 text-sm text-zinc-400">{labels[scope]}. {scope === 'live' ? 'Search the current channel source.' : 'Press Enter to see results in this section.'}</p>
+          ) : (scope === 'vault' || scope === 'music') ? (
+            <button type="button" onClick={applySectionSearch} className="w-full rounded-xl p-4 text-left text-sm text-white hover:bg-white/10">{scope === 'vault' ? 'Filter Vault' : 'Find tracks'} for “{query}” ↵</button>
+          ) : !query.trim() ? (
             <div className="p-4 sm:p-6">
               <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Quick Navigation</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -195,8 +221,8 @@ export default function CommandPalette({ open, onClose }) {
                 const active = index === selectedIndex;
                 return (
                   <Link
-                    key={`${item.type}-${item.tmdbId}`}
-                    href={watchHref(item, 'home')}
+                    key={scope === 'live' ? item.id : `${item.type}-${item.tmdbId}`}
+                    href={scope === 'live' ? '#' : watchHref(item, 'home')}
                     onClick={(event) => { event.preventDefault(); onClose(false); openResult(item); }}
                     onMouseEnter={() => setSelectedIndex(index)}
                     className={`flex items-center gap-3.5 rounded-2xl p-2.5 transition ${
@@ -224,7 +250,7 @@ export default function CommandPalette({ open, onClose }) {
                         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
                           item.type === 'series' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' : 'bg-red-500/20 text-red-300 border border-red-500/30'
                         }`}>
-                          {item.type === 'series' ? 'Series' : 'Movie'}
+                          {scope === 'live' ? 'Channel' : item.type === 'series' ? 'Series' : 'Movie'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-zinc-400">
@@ -250,7 +276,7 @@ export default function CommandPalette({ open, onClose }) {
             <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px]">↓</kbd>
             <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px]">↵</kbd>
           </div>
-          <span>JaSH ViBeS Universal Search</span>
+          <span>{labels[scope]}</span>
         </div>
       </div>
     </div>

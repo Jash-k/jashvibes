@@ -407,7 +407,7 @@ export default function UnifiedWatchPage() {
                 playbackPolicy={playbackPolicy}
                 source={{ url: active.url, kind: active.kind || detectKind(active.url) }}
                 display={{ title: context?.title, poster: context?.backdropUrl || context?.posterUrl, aspect: 'fill' }}
-                library={{ watchKey: key, entry, resume: false, persist: false }}
+                library={{ watchKey: key, entry, resume: true, persist: true }}
                 fullscreenTargetRef={shell}
                 lineup={{ nextEpisode: nextEpisode ? { label: `S${nextEpisode.season} E${nextEpisode.episode}`, onPlay: () => pickEpisode(`${nextEpisode.season}:${nextEpisode.episode}`) } : null }}
                 on={{ onFatal: sources.fatal, onQualityApi }}

@@ -6,6 +6,7 @@ import { LIVE_CATEGORIES } from '@/lib/live/categories';
 import { readJson } from '@/lib/apiRead';
 import { groupMatches } from '@/lib/live/catalogue';
 import LivePlayer from './Player';
+import EmptyState from '@/components/EmptyState';
 import useIsDesktop from './hooks/useIsDesktop';
 import useFavourites from './hooks/useFavourites';
 import useAdminSession from './hooks/useAdminSession';
@@ -74,6 +75,20 @@ export default function LivePage() {
     setVariantIdx(0);
     setOverride(null);
   }, [setActive]);
+
+  useEffect(() => {
+    const search = (event) => {
+      event.detail.results = channels.filter((group) => groupMatches(group, event.detail.query)).slice(0, 30)
+        .map((group) => ({ id: group.id, title: group.name, posterUrl: group.logo || '' }));
+    };
+    const select = (event) => {
+      const group = channels.find((entry) => entry.id === event.detail);
+      if (group) { setScope('all'); setCategory('all'); setQuery(''); pick(group); }
+    };
+    window.addEventListener('jv:palette-live-search', search);
+    window.addEventListener('jv:palette-live-pick', select);
+    return () => { window.removeEventListener('jv:palette-live-search', search); window.removeEventListener('jv:palette-live-pick', select); };
+  }, [channels, pick]);
 
   const changeSource = useCallback((sourceId) => {
     setOverride(null);
@@ -252,7 +267,7 @@ export default function LivePage() {
       {/* The glass bar: the same recipe as the /watch deck (translucent, blurred, a hairline of
           frost) so the page and its player read as one design. The search is the one field that
           must exist on every width — it used to be a second, phone-only copy below the bar. */}
-      <header className="jlv-bar z-30 shrink-0">
+      <header className="jlv-bar jv-ambient-header z-30 shrink-0">{active?.logo ? <div aria-hidden="true" className="jv-header-halo" style={{ backgroundImage: `url("${active.logo}")` }} /> : null}
         <div className="jlv-bar-row flex flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
           <Link href="/" className="jlv-brand shrink-0">JASH VIBES <span>LIVE</span></Link>
           {/* Phones read this bar in three rows — brand, the search field at full width, then the
@@ -346,31 +361,22 @@ export default function LivePage() {
           </div>
 
           <div ref={listRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-width:thin] lg:p-3">
+            {status === 'ready' && !query.trim() && category === 'all' && channels.length ? <section className="jlv-featured" aria-label="Favourite channels">
+              <h4>{favs.length ? 'Your favourites' : 'Discover channels'}</h4>
+              <div className="jlv-featured-row">{(favs.length ? channels.filter(group => favSet.has(group.id)) : scoped).slice(0, 6).map(group => <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>
+                {group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>Programme information unavailable</small>
+              </button>)}</div>
+            </section> : null}
             {status === 'loading' ? (
               <div className="jlv-skeletons" aria-label="Loading channels">
                 {Array.from({ length: 9 }).map((_, index) => <span key={index} className="jlv-skeleton" />)}
               </div>
             ) : null}
             {status === 'error' ? (
-              <div className="m-3 rounded-xl border border-red-500/30 bg-red-950/25 p-3.5 text-[12.5px] text-red-200">
-                <p>Couldn’t load live channels{isAdmin && error ? `: ${error}` : '.'}</p>
-                <button type="button" onClick={() => load()} className="mt-2 rounded-full bg-white/10 px-3 py-1 font-bold text-white hover:bg-white/20">Retry</button>
-              </div>
+              <EmptyState title="Couldn’t load live channels" message={isAdmin && error ? error : 'Please try again.'} errorRef="live-catalogue" action={{ label: 'Retry', onClick: () => load() }} />
             ) : null}
             {status === 'ready' && !filtered.length ? (
-              <div className="p-6 text-center text-[12.5px] text-zinc-400">
-                {channels.length ? (
-                  <>
-                    <p>No channels match this view.</p>
-                    <button type="button" onClick={resetFilters} className="mt-2 rounded-full border border-white/15 px-3 py-1 font-bold text-zinc-200 hover:border-red-500/60">Show all channels</button>
-                  </>
-                ) : (
-                  <>
-                    <p>No channels yet{pageSourceLabel !== 'Live' ? ` from “${pageSourceLabel}”` : ''}. In Admin → TV → Sources, press Sync on it.</p>
-                    {isAdmin ? <Link href="/admin?tab=tv" className="mt-2 inline-block rounded-full border border-white/15 px-3 py-1 font-bold text-zinc-200 hover:border-red-500/60">Open Admin → TV</Link> : null}
-                  </>
-                )}
-              </div>
+              <EmptyState title={channels.length ? 'No channels match this view' : 'No channels available'} message={channels.length ? 'Try another search or filter.' : 'This source has no channels yet.'} action={channels.length ? { label: 'Show all channels', onClick: resetFilters } : isAdmin ? { label: 'Open Admin TV', href: '/admin?tab=tv' } : { label: 'Refresh', onClick: () => load() }} />
             ) : null}
             {status === 'ready' && filtered.length ? (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">

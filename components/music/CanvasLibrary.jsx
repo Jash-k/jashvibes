@@ -59,7 +59,7 @@ export default function CanvasLibrary({ music, tab, setTab, query, setQuery, onP
   else if (tab === 'tracks') tracks = music.trending?.status === 'ready' ? music.trending.items : music.allShelfSongs || [];
   else cards = tab === 'artists' ? TAMIL_MUSIC_DIRECTORS : music.facetLists?.[tab] || [];
   if (tab === 'playlists' && !searching) cards = [...new Map([...(music.home?.importedPlaylists || music.home?.playlists || []), ...cards].map((item) => [item.id || item.title, item])).values()];
-  if (tab === 'tracks' && favorites) tracks = music.favoriteTracks || [];
+  if (tab === 'tracks' && favorites && !searching) tracks = music.favoriteTracks || [];
   if (sort === 'az') {
     cards = [...cards].sort((a, b) => String(a.title || a.name || '').localeCompare(String(b.title || b.name || '')));
     tracks = [...tracks].sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
