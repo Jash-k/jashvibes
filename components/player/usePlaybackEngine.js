@@ -1,5 +1,5 @@
 'use client';
-import { claimMediaFocus } from '@/lib/player/mediaFocus';
+import { claimMediaFocus, MEDIA_FOCUS_EVENT } from '@/lib/player/mediaFocus';
 
 /**
  * usePlaybackEngine — the ONLY code in JaSH ViBeS that attaches media to a
@@ -1261,6 +1261,8 @@ export function usePlaybackEngine(options = {}) {
       error: onError,
     };
     for (const [name, handler] of Object.entries(events)) el.addEventListener?.(name, handler);
+    const onMediaFocus = (event) => { if (event.detail?.owner === 'music') { userWantsPlayRef.current = false; el.pause(); } };
+    window.addEventListener(MEDIA_FOCUS_EVENT, onMediaFocus);
 
     // One sampler: progress-based stall detection + smooth clock + stats.
     const sampler = window.setInterval(() => {
@@ -1308,6 +1310,7 @@ export function usePlaybackEngine(options = {}) {
     }, TIME_TICK_MS);
 
     return () => {
+      window.removeEventListener(MEDIA_FOCUS_EVENT, onMediaFocus);
       for (const [name, handler] of Object.entries(events)) el.removeEventListener?.(name, handler);
       window.clearInterval(sampler);
       window.clearInterval(clock);

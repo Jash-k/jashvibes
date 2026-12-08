@@ -80,12 +80,11 @@ export async function GET(request) {
          *
          * Measured on the live chain: a complete walk of one moviesda item page is
          * ~25s, and at 12s it returned 1 candidate where 25s returns 7 — a truncated
-         * prefix that, on the title tested, was entirely dead hosts. The client
-         * (hooks/useWatch.js) allows a provider 35s, so the honest budget is the one
-         * that lets the walk finish. Normal clicks never pay this: the watch page
+         * prefix that, on the title tested, was entirely dead hosts. The client allows additional time for matching, walking and probing,
+         * so its timeout does not cut off a valid resolver response. Normal clicks never pay this: the watch page
          * warms the resolver on load, so this is usually a cache hit.
          */
-        let result = await resolveMoviesdaMovie(match.pageUrl, { budgetMs: 28000 });
+        let result = await resolveMoviesdaMovie(match.pageUrl, { budgetMs: 28000, fresh: isRetry });
         /* An index match is a claim that the title exists, not that its page still
          * walks. Those pages are scraped periodically and the site moves: the index
          * still points at `moviesda34.com`, and a walk of it can come back empty
@@ -94,9 +93,10 @@ export async function GET(request) {
          * no link — one extra fetch is cheaper than a wrong "not available". */
         if (!(result.mp4s || []).length && match.source !== 'search' && p.get('title')) {
           const live = await searchMoviesdaMovie(p.get('title'), Number(p.get('year')) || 0).catch(() => null);
-          if (live && live !== match.pageUrl) result = await resolveMoviesdaMovie(live, { budgetMs: 20000 });
+          if (live && live !== match.pageUrl) result = await resolveMoviesdaMovie(live, { budgetMs: 20000, fresh: isRetry });
         }
         candidates = normalizeCandidates(sortByQuality(result.mp4s || []), provider);
+        if (!candidates.length && result.reason) note = result.reason;
         if (candidates.length && !candidates.some((c) => c.health !== 'dead')) {
           // Every host refused this time. Reported as a note, not as an error: the
           // UI still lists them (retry can revive a per-request token) but must not

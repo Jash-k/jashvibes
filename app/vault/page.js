@@ -11,6 +11,7 @@ import { takeWarm } from '@/lib/sectionWarm';
 import { noteReady } from '@/lib/loadProgress';
 import { readApi, isAbort } from '@/lib/apiRead';
 import { watchHref } from '@/lib/watch/policy';
+import { navigateWithPoster } from '@/lib/posterTransition';
 import { VAULT_TABS, vaultCategory, sourceOrderFirst, latestVaultFirst, vaultSearchMatch } from '@/lib/vaultBrowse';
 import { hasVaultQuality } from '@/lib/vaultSummary';
 import { useReveal } from '@/lib/useReveal';
@@ -47,7 +48,7 @@ export default function VaultPage() {
   }, []);
   const [restored, setRestored] = useState(false);
   const ready = useRef(false), firstReset = useRef(true);
-  const play = useCallback(item => router.push(watchHref(item, 'vault')), [router]);
+  const play = useCallback((item, image) => navigateWithPoster(router, watchHref(item, 'vault'), image), [router]);
   const load = useCallback(async (force = false) => {
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
     setRefreshing(force); setError('');

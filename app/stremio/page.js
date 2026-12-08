@@ -1,4 +1,5 @@
 'use client';
+import EmptyState from '@/components/EmptyState';
 
 import Link from 'next/link';
 import { watchHref } from '@/lib/watch/policy';
@@ -591,19 +592,11 @@ export default function StremioPage() {
             ) : null}
 
             {status === 'error' ? (
-              <div className="jv-st-note jv-st-note-error">
-                <p className="jv-st-note-title">The addon did not answer</p>
-                <p className="jv-st-note-body">{error} Set <code>STREMIO</code> to your addon manifest URL if this is a fresh deploy.</p>
-                <div className="jv-st-note-actions"><button type="button" className="jv-st-go" onClick={() => setNonce((value) => value + 1)}>Try again</button></div>
-              </div>
+              <EmptyState title="The addon did not answer" message={error || 'Check the addon configuration and try again.'} errorRef="stremio-manifest" action={{ label: 'Try again', onClick: () => setNonce(value => value + 1) }} />
             ) : null}
 
             {status === 'ready' && !pinned.length ? (
-              <div className="jv-st-note jv-st-note-muted">
-                <p className="jv-st-note-title">Nothing pinned</p>
-                <p className="jv-st-note-body">This manifest listed {options.length} movie or series catalog{options.length === 1 ? '' : 's'}. Pin one and it gets a tab.</p>
-                <div className="jv-st-note-actions"><button type="button" className="jv-st-go" onClick={() => setSheet('catalogs')}>Open catalogs</button></div>
-              </div>
+              <EmptyState title="Nothing pinned" message="Pin a catalogue to add it to your tabs." action={{ label: 'Open catalogs', onClick: () => setSheet('catalogs') }} />
             ) : null}
 
             {status === 'ready' && activeCatalog && !reading && !loaded && activeEntry?.error ? (

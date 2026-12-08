@@ -13,6 +13,7 @@
  */
 
 import { useEffect } from 'react';
+import EmptyState from '@/components/EmptyState';
 
 export default function RouteError({ error, reset }) {
   useEffect(() => {
@@ -25,37 +26,7 @@ export default function RouteError({ error, reset }) {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#050505] px-4 text-zinc-100">
-      <div className="w-full max-w-md rounded-[1.75rem] bg-[linear-gradient(115deg,#f59e0b,#dc2626_50%,#a855f7)] p-[1.5px] shadow-2xl shadow-red-950/40">
-        <div className="rounded-[calc(1.75rem-1.5px)] bg-[#0a0a0c] px-6 py-8 text-center">
-          <p className="jash-vibes-logo text-2xl">JaSH ViBeS</p>
-          <h1 className="mt-5 text-xl font-black text-white">This screen took a hit</h1>
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-zinc-400">
-            Something broke while rendering this page — not your library, which lives on this
-            device and is untouched. Try again, or reload for a fresh app bundle.
-          </p>
-          {digest ? (
-            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-txt-4">
-              ref {digest}
-            </p>
-          ) : null}
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-            <button
-              type="button"
-              onClick={reset}
-              className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white transition hover:bg-red-500"
-            >
-              Try again
-            </button>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="flex-1 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-bold text-zinc-300 transition hover:border-white/40"
-            >
-              Reload app
-            </button>
-          </div>
-        </div>
-      </div>
+      <div className="w-full max-w-md"><EmptyState title="This screen took a hit" message="Something broke while rendering this page. Try again; your local library is untouched." errorRef={digest || 'route-render'} action={{ label: 'Try again', onClick: reset }} /></div>
     </main>
   );
 }

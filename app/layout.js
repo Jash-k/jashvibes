@@ -60,7 +60,7 @@ export default function RootLayout({ children }) {
       <body>
         <PWARegister />
         <FullscreenOrientationLock />
-        <AuthGate><MusicProvider>{children}</MusicProvider></AuthGate>
+        <MusicProvider><AuthGate>{children}</AuthGate></MusicProvider>
       </body>
     </html>
   );

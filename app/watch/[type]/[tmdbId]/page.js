@@ -366,6 +366,8 @@ export default function UnifiedWatchPage() {
               overflow downward over the PLAYBACK row. When there is nothing to watch the
               frame may as well be as tall as its message. */}
           <div className={`relative ${failed ? 'min-h-[19rem]' : 'aspect-video'} min-h-0 flex-1 bg-black`}>
+            {(query.get('poster') || context?.posterUrl) ? <img data-watch-transition-ready alt="" aria-hidden="true" src={query.get('poster') || context?.posterUrl} className="absolute inset-0 h-full w-full object-cover opacity-40" style={{ viewTransitionName: 'jv-poster' }} /> : <span data-watch-transition-ready hidden />}
+
             {/* The chip rides over the picture while something is playing. On a failed
                 state there is no picture, and on a narrow frame it landed on top of the
                 "No playable source right now" heading — so there it moves into the

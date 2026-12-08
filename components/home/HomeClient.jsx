@@ -12,6 +12,9 @@ import Icon from '@/components/Icons';
 import { parseReleaseQuality } from '@/lib/quality';
 import { isFavoriteItem, makeWatchKey, toggleFavoriteItem, useLibraryVersion } from '@/lib/watchStore';
 import { getContinueWatching, removeContinueWatching, subscribeContinueWatching } from '@/lib/continueWatching';
+import { navigateWithPoster } from '@/lib/posterTransition';
+import TitlePreview from '@/components/TitlePreview';
+import EmptyState from '@/components/EmptyState';
 import RailFocus from '@/components/rail/RailFocus';
 
 // The command palette is a 252-line modal that only exists after the user presses
@@ -135,6 +138,8 @@ function QualityDebugLine({ items = [] }) {
 function MediaCard({ item, onItemMatched, delay = 0 }) {
   const router = useRouter();
   const [matchOpen, setMatchOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewImage = useRef(null);
   const [opening, setOpening] = useState(false);
   const hasTMDB = Boolean(item.tmdbId);
   const href = watchHref(item);
@@ -157,26 +162,29 @@ function MediaCard({ item, onItemMatched, delay = 0 }) {
           // Let nested buttons (fav / match) win
           if (event.target.closest('button, a[href]')) return;
           event.preventDefault();
+          const image = event.currentTarget.querySelector("img");
+          if (window.matchMedia?.('(pointer: coarse)').matches) { previewImage.current = image; setPreviewOpen(true); return; }
           setOpening(true);
           try {
             const target = await resolveOpenHref(item);
-            if (target) router.push(target);
+            if (target) navigateWithPoster(router, target, image);
           } catch {
-            if (href) router.push(href);
+            if (href) navigateWithPoster(router, href, image);
           } finally {
             setOpening(false);
           }
         }}
         onKeyDown={async (event) => {
-          if (opening) return;
+          if (opening || event.target !== event.currentTarget) return;
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
+          const image = event.currentTarget.querySelector("img");
           setOpening(true);
           try {
             const target = await resolveOpenHref(item);
-            if (target) router.push(target);
+            if (target) navigateWithPoster(router, target, image);
           } catch {
-            if (href) router.push(href);
+            if (href) navigateWithPoster(router, href, image);
           } finally {
             setOpening(false);
           }
@@ -216,6 +224,7 @@ function MediaCard({ item, onItemMatched, delay = 0 }) {
           )}
 
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-95" />
+          <div className="jv-card-preview" aria-hidden="true"><strong>▶ Watch</strong>{item.synopsis ? <p>{item.synopsis}</p> : <p>{item.year || ''} · {item.type === 'series' ? 'Series' : 'Movie'}</p>}</div>
 
           <div className="absolute left-2 top-2 flex flex-col gap-1 sm:left-3 sm:top-3">
             <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wider backdrop-blur sm:text-[10px] ${qualityChip.cls || 'border-white/15 bg-black/60 text-zinc-200'}`}>
@@ -243,8 +252,10 @@ function MediaCard({ item, onItemMatched, delay = 0 }) {
                 className={`grid h-7 w-7 place-items-center rounded-full border backdrop-blur transition hover:scale-110 ${
                   favorite
                     ? 'border-emerald-400 bg-emerald-500/30 text-emerald-300'
-                    : 'border-white/15 bg-black/60 text-zinc-300 opacity-0 group-hover:opacity-100 hover:text-white'
+                    : 'border-white/15 bg-black/60 text-zinc-300 opacity-100 hover:text-white'
                 }`}
+                aria-label={`${favorite ? 'Remove' : 'Add'} ${item.title} ${favorite ? 'from' : 'to'} My List`}
+                aria-pressed={favorite}
                 title={favorite ? 'Remove from My List' : 'Add to My List'}
               >
                 <Icon name={favorite ? 'check' : 'plus'} className="h-3.5 w-3.5" />
@@ -302,6 +313,7 @@ function MediaCard({ item, onItemMatched, delay = 0 }) {
         <div className="jv-card-glare" aria-hidden="true" />
       </Wrapper>
 
+      {previewOpen ? <TitlePreview item={item} onClose={() => setPreviewOpen(false)} onPlay={async () => { setPreviewOpen(false); if (opening) return; setOpening(true); try { const target = await resolveOpenHref(item); if (target) navigateWithPoster(router, target, previewImage.current); } catch { if (href) navigateWithPoster(router, href, previewImage.current); } finally { setOpening(false); } }} /> : null}
       {matchOpen ? (
         <MatchDialog
           item={item}
@@ -364,7 +376,7 @@ function CatalogRow({ id, label, items = [], info, status, error, onMore, onItem
         </span>
       </div>
 
-      {error && !items.length ? <RowStatus tone="error">{error}</RowStatus> : null}
+      {error && !items.length ? <EmptyState title={`${label} unavailable`} message={error} errorRef={`home-${id}`} action={{ label: 'Retry', onClick: () => window.location.reload() }} /> : null}
 
       {loading ? (
         // A skeleton of the real card, not a spinner: the row keeps its shape and
@@ -403,14 +415,7 @@ function CatalogRow({ id, label, items = [], info, status, error, onMore, onItem
           ) : null}
         </div>
       ) : empty ? (
-        <div className="jv-empty">
-          <span className="jv-chip jv-chip-gold">Nothing scraped yet</span>
-          <p className="jv-empty-title">No {label.toLowerCase()} in this catalogue</p>
-          <p className="jv-empty-hint">
-            The scraper has not returned any {label.toLowerCase()} yet. Run a sync from Admin → Home, or check the source
-            status. Nothing is being hidden here — the row is simply empty.
-          </p>
-        </div>
+        <EmptyState title={`No ${label.toLowerCase()} yet`} message="This catalogue returned no titles." action={{ label: 'Browse Vault', href: '/vault' }} />
       ) : null}
     </section>
   );
@@ -666,7 +671,7 @@ export default function HomeClient({ initialHero = null }) {
     <main className="jv-rail-shift min-h-dvh overflow-x-hidden bg-ink-0 text-txt-1">
       {/* `focusSlide` wins as soon as the client fetch lands; until then the
             server-rendered slide is already on screen. */}
-      <div onMouseEnter={() => setHeroPaused(true)} onMouseLeave={() => setHeroPaused(false)} onFocus={() => setHeroPaused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHeroPaused(false); }}><RailFocus slide={heroSlides[heroIndex % Math.max(1, heroSlides.length)] || null} eyebrow={null} onWatchOpen={openTitle} />{heroSlides.length > 1 ? <div className="jv-hero-pagination" aria-label="Featured titles">{heroSlides.map((slide, index) => <button key={slide.href || slide.title} type="button" aria-label={`Show featured title ${index + 1}: ${slide.title}`} aria-current={index === heroIndex % heroSlides.length ? 'true' : undefined} onClick={() => setHeroIndex(index)} />)}</div> : null}</div>
+      <div onMouseEnter={() => setHeroPaused(true)} onMouseLeave={() => setHeroPaused(false)} onFocus={() => setHeroPaused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHeroPaused(false); }}><RailFocus slide={heroSlides[heroIndex % Math.max(1, heroSlides.length)] || null} eyebrow={heroSlides[heroIndex % Math.max(1, heroSlides.length)]?.live ? 'Live now' : 'Featured on JaSH ViBeS'} onWatchOpen={openTitle} />{heroSlides.length > 1 ? <div className="jv-hero-pagination" aria-label="Featured titles">{heroSlides.map((slide, index) => <button key={slide.href || slide.title} type="button" aria-label={`Show featured title ${index + 1}: ${slide.title}`} aria-current={index === heroIndex % heroSlides.length ? 'true' : undefined} onClick={() => setHeroIndex(index)} />)}</div> : null}</div>
 
       <section ref={revealRef} className="mx-auto flex w-full max-w-[1500px] flex-col gap-7 px-4 pb-20 pt-5 sm:px-6 sm:gap-9 lg:px-8">
         {continuing.length ? <section aria-labelledby="continue-heading">
@@ -684,12 +689,13 @@ export default function HomeClient({ initialHero = null }) {
             </div>)}
           </div>
         </section> : null}
-        {scrapeStatus === 'error' && scrapeError ? (
-          <RowStatus tone="error">{scrapeError}</RowStatus>
+        {scrapeError && (movies.length || series.length) ? (
+          <EmptyState title="Catalogue unavailable" message={scrapeError} errorRef="home-catalogue" action={{ label: 'Retry', onClick: () => window.location.reload() }} />
         ) : null}
+        {(movies.length || series.length) ? <CatalogRow id="tonight" label="Tonight’s picks" items={[...movies.slice(0, 4), ...series.slice(0, 2)]} info={{ total: 0, hasMore: false }} status="ready" onItemMatched={handleItemMatched} /> : null}
         <CatalogRow
           id="movies"
-          label="Movies"
+          label="New movies"
           items={movies}
           info={paging.movies}
           status={scrapeStatus}
@@ -700,7 +706,7 @@ export default function HomeClient({ initialHero = null }) {
         />
         <CatalogRow
           id="series"
-          label="Series"
+          label="Series to discover"
           items={series}
           info={paging.series}
           status={scrapeStatus}

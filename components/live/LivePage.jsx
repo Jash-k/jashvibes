@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { LIVE_CATEGORIES } from '@/lib/live/categories';
 import { readJson } from '@/lib/apiRead';
 import { groupMatches } from '@/lib/live/catalogue';
+import { currentProgramme } from '@/lib/live/guide';
 import LivePlayer from './Player';
 import EmptyState from '@/components/EmptyState';
 import useIsDesktop from './hooks/useIsDesktop';
@@ -31,6 +32,22 @@ export default function LivePage() {
   const [category, setCategory] = useState('all'); // all | fav | fixed id
   const [variantIdx, setVariantIdx] = useState(0);
   const [query, setQuery] = useState('');
+  const [guide, setGuide] = useState({ programmes: [], channels: [] });
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const loadGuide = () => fetch('/api/live/guide', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(data => { if (alive) setGuide({ programmes: data?.programmes || [], channels: data?.channels || [] }); }).catch(() => { if (alive) setGuide({ programmes: [], channels: [] }); });
+    setClock(Date.now()); loadGuide();
+    const timer = setInterval(() => { setClock(Date.now()); loadGuide(); }, 60000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+  const programmeFor = (group) => {
+    const jio = group?.sourceId?.startsWith('jio-');
+    const ids = (group?.variants || []).map(v => v.tvgId).filter(Boolean)
+      .flatMap(id => /^\d+$/.test(id) ? (jio ? [id, `jtv${id}`] : []) : [id]);
+    return currentProgramme(guide.programmes, [group?.id, ...ids], clock, [group?.name, group?.altName], guide.channels);
+  };
+
   // A stream the viewer picked by hand from another source, for this channel.
   const [override, setOverride] = useState(null);
   const isDesktop = useIsDesktop();
@@ -330,7 +347,7 @@ export default function LivePage() {
           {active ? (
             <div className="jlv-nowline">
               <span className="jlv-now-name" title={active.name}>{active.name}</span>
-              <span className="jlv-now-source">· {override ? `${override.label} · picked by hand` : pageSourceLabel}</span>
+              <span className="jlv-now-source">· {override ? `${override.label} · picked by hand` : pageSourceLabel}{programmeFor(active) ? ` · ${programmeFor(active).title}` : ' · Programme information unavailable'}</span>
               {override ? (
                 <button type="button" onClick={onBackToSource} className="jlv-pill">
                   Back to {pageSourceLabel}
@@ -361,12 +378,10 @@ export default function LivePage() {
           </div>
 
           <div ref={listRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-width:thin] lg:p-3">
-            {status === 'ready' && !query.trim() && category === 'all' && channels.length ? <section className="jlv-featured" aria-label="Favourite channels">
-              <h4>{favs.length ? 'Your favourites' : 'Discover channels'}</h4>
-              <div className="jlv-featured-row">{(favs.length ? channels.filter(group => favSet.has(group.id)) : scoped).slice(0, 6).map(group => <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>
-                {group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>Programme information unavailable</small>
-              </button>)}</div>
-            </section> : null}
+            {status === 'ready' && !query.trim() && category === 'all' && channels.length ? <>
+              {favs.length ? <section className="jlv-featured" aria-label="Favourite channels"><h4>Your favourites</h4><div className="jlv-featured-row">{channels.filter(group => favSet.has(group.id)).slice(0, 6).map(group => <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>{group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>{programmeFor(group)?.title || 'Programme information unavailable'}</small></button>)}</div></section> : null}
+              <section className="jlv-featured" aria-label="Now on TV"><h4>Now on TV</h4><div className="jlv-featured-row">{[...scoped].sort((a, b) => Number(favSet.has(b.id)) - Number(favSet.has(a.id))).slice(0, 6).map(group => { const now = programmeFor(group); return <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>{group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>{now?.title || 'Programme information unavailable'}</small>{now ? <span className="jlv-program-progress" role="progressbar" aria-label={`${now.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(now.progress)}><span style={{ width: `${now.progress}%` }} /></span> : null}</button>; })}</div></section>
+            </> : null}
             {status === 'loading' ? (
               <div className="jlv-skeletons" aria-label="Loading channels">
                 {Array.from({ length: 9 }).map((_, index) => <span key={index} className="jlv-skeleton" />)}

@@ -844,6 +844,15 @@ function useMusicController(enabled) {
 export default function MusicProvider({ children }) {
   const pathname = usePathname(); const music = useMusicController(pathname === '/music');
   const mini = pathname !== '/music' && music.playingTrack;
+  const [focusOwner, setFocusOwner] = useState('');
+  useEffect(() => {
+    setFocusOwner(window.__jashMediaFocusOwner || '');
+    const update = event => setFocusOwner(event.detail?.owner || '');
+    window.addEventListener(MEDIA_FOCUS_EVENT, update);
+    return () => window.removeEventListener(MEDIA_FOCUS_EVENT, update);
+  }, []);
+  // An iframe cannot be paused by this app. Ask the viewer to return to Music first.
+  const embedOwnsAudio = pathname.startsWith('/watch') && focusOwner === 'watch';
   const image = music.playingTrack?.image || music.playingTrack?.album_image || '';
   const [tint, setTint] = useState('21,26,36');
   useEffect(() => {
@@ -856,11 +865,29 @@ export default function MusicProvider({ children }) {
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = 16;
         const context = canvas.getContext('2d'); context.drawImage(art, 0, 0, 16, 16);
         const pixels = context.getImageData(0, 0, 16, 16).data;
-        let r=0,g=0,b=0,n=0; for(let i=0;i<pixels.length;i+=4) { if(pixels[i+3] < 128) continue; r+=pixels[i]; g+=pixels[i+1]; b+=pixels[i+2]; n++; }
-        if (!cancelled && n) setTint(`${Math.round(r/n*.38)},${Math.round(g/n*.38)},${Math.round(b/n*.38)}`);
+        // Quantised histogram: use the dominant colour, not the average of unlike hues.
+        const bins = new Map();
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] < 128) continue;
+          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+          const key = `${r >> 5}:${g >> 5}:${b >> 5}`;
+          const bin = bins.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+          bin.r += r; bin.g += g; bin.b += b; bin.n++; bins.set(key, bin);
+        }
+        const dominant = [...bins.values()].sort((a, b) => b.n - a.n)[0];
+        if (!cancelled && dominant) setTint(`${Math.round(dominant.r / dominant.n * .38)},${Math.round(dominant.g / dominant.n * .38)},${Math.round(dominant.b / dominant.n * .38)}`);
       } catch { /* Cross-origin art without CORS: keep the neutral tint. */ }
     }; art.src = image;
     return () => { cancelled = true; art.onload = null; };
   }, [image]);
-  return <MusicContext.Provider value={music}>{children}<audio ref={music.videoRef} preload="auto" playsInline />{mini ? <div className="mu-global-mini" style={{ backgroundColor: `rgb(${tint})` }}><Link href="/music">♪ {music.playingTrack.title}</Link><button onClick={music.togglePlay} type="button">{music.isPlaying ? 'Pause' : 'Play'}</button><button onClick={() => music.playNext()} type="button">Next</button><button className="mu-mini-close" onClick={music.closeMiniPlayer} type="button" aria-label="Stop music and close player" title="Stop music and close player">×</button></div> : null}</MusicContext.Provider>;
+  return <MusicContext.Provider value={music}>{children}<audio ref={music.videoRef} preload="auto" playsInline />{mini ? <div className="mu-global-mini" role="region" aria-label="Music mini player" style={{ backgroundColor: `rgb(${tint})` }}>
+    <Link href="/music" className="mu-mini-track" aria-label={`Open music player: ${music.playingTrack.title || 'current track'}`}>
+      {image ? <img src={image} alt="" /> : <span className="mu-mini-art" aria-hidden="true">♫</span>}
+      <span className="mu-mini-copy"><strong>{music.playingTrack.title || 'Untitled'}</strong><small>{music.playingTrack.artists || 'Music'}</small></span>
+    </Link>
+    <button onClick={music.togglePlay} type="button" disabled={embedOwnsAudio} title={embedOwnsAudio ? 'Open Music to leave the embedded player first' : undefined} aria-label={embedOwnsAudio ? 'Open Music to leave the embedded player first' : music.isPlaying ? 'Pause music' : 'Play music'}>{music.isPlaying ? 'Ⅱ' : '▶'}</button>
+    <button onClick={() => music.playNext()} type="button" disabled={embedOwnsAudio} aria-label="Next track">⏭</button>
+    <button className="mu-mini-close" onClick={music.closeMiniPlayer} type="button" aria-label="Stop music and close player" title="Stop music and close player">×</button>
+    <div className="mu-mini-progress" role="progressbar" aria-label="Track progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={music.duration > 0 ? Math.round(Math.min(100, music.currentTime / music.duration * 100)) : 0}><span style={{ width: `${music.duration > 0 ? Math.min(100, Math.max(0, music.currentTime / music.duration * 100)) : 0}%` }} /></div>
+  </div> : null}</MusicContext.Provider>;
 }

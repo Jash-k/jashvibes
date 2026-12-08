@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Only what a card needs leaves the database. */
-const PROJECTION = 'channelId sourceId name altName groupKey logo category tamil url format hidden';
+const PROJECTION = 'channelId sourceId name altName groupKey logo category tamil tvgId url format hidden';
 
 /**
  * The catalogue of one source is built once and kept for a few seconds; every
@@ -20,7 +20,7 @@ const PROJECTION = 'channelId sourceId name altName groupKey logo category tamil
  */
 const BASE_TTL_MS = Number(process.env.LIVE_CHANNELS_CACHE_TTL_MS || 15_000);
 const cacheStore = globalThis.__jashLiveCatalogCache || (globalThis.__jashLiveCatalogCache = { entries: new Map(), version: 0 });
-const BASE_KEY = 'public-channels-v3';
+const BASE_KEY = 'public-channels-v4';
 
 /** Every source that is on, in list order. */
 async function enabledSources() {

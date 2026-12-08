@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Icon from '@/components/Icons';
+import EmptyState from '@/components/EmptyState';
 import { useEffect, useState } from 'react';
 import { LibraryCard } from '@/components/LibraryCard';
 import { clearFavorites, getFavorites, removeFavoriteItem, useLibraryVersion } from '@/lib/watchStore';
@@ -89,15 +90,7 @@ export default function MyListPage() {
             ))}
           </div>
         ) : favorites.length === 0 ? (
-          <div className="jv-empty">
-            <span className="jv-chip jv-chip-gold">Empty list</span>
-            <p className="jv-empty-title">Nothing saved yet</p>
-            <p className="jv-empty-hint">
-              Open any movie or series and tap <span className="font-bold text-txt-2">☆ My List</span> on the watch page, or the
-              heart on any poster. Your list is saved on this device — no account needed.
-            </p>
-            <Link href="/" className="jv-btn jv-btn-brand mt-1">Browse titles →</Link>
-          </div>
+          <EmptyState title="Nothing saved yet" message="Save a movie or series to keep it on this device." action={{ label: 'Browse titles', href: '/' }} />
         ) : (
           <div ref={revealRef} className="grid grid-cols-2 gap-3 min-[480px]:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {favorites.map((item, index) => (

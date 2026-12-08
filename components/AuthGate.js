@@ -247,6 +247,7 @@ export default function AuthGate({ children }) {
             className={`jv-search-orb fixed left-2 top-2 z-[90] grid place-items-center rounded-full text-zinc-100 transition active:scale-95${ownsOwnChrome(pathname) ? ' is-bare' : ''}`}
           >
             <Icon name="search" className="h-5 w-5" />
+            <span className="jv-search-shortcut" aria-hidden="true">⌘K</span>
           </button>
         )}
         <CommandPalette open={paletteOpen} onClose={setPaletteOpen} />

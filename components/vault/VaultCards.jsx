@@ -1,6 +1,8 @@
 'use client';
 import { memo, useState } from 'react';
 import Icon from '@/components/Icons';
+import TitlePreview from '@/components/TitlePreview';
+import { useRef } from 'react';
 import { POSTER_SIZES_ATTR, tmdbImageSrcSet } from '@/lib/tmdbPoster';
 import { revealStyle } from '@/lib/useReveal';
 function qualityChipClass(quality) {
@@ -11,15 +13,18 @@ function qualityChipClass(quality) {
 
 export const VaultTile = memo(function VaultTile({ movie, onPlay, index = 0 }) {
   const [failedUrl, setFailedUrl] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const imageRef = useRef(null);
   const playLabel = `Play ${movie.title}${movie.year ? ` (${movie.year})` : ''}${movie.isSeries ? ` — ${movie.episodeCount} episode${movie.episodeCount === 1 ? '' : 's'}` : ''}`;
   const showPoster = Boolean(movie.poster) && failedUrl !== movie.poster;
   return (
+    <>
     <button
       type="button"
       data-reveal
       style={revealStyle(index, 6)}
       className="jv-vault-card group"
-      onClick={() => onPlay(movie)}
+      onClick={(event) => { imageRef.current = event.currentTarget.querySelector('img'); if (window.matchMedia?.('(pointer: coarse)').matches) setPreviewOpen(true); else onPlay(movie, imageRef.current); }}
       title={playLabel}
       aria-label={playLabel}
     >
@@ -63,6 +68,8 @@ export const VaultTile = memo(function VaultTile({ movie, onPlay, index = 0 }) {
         </span>
       </span>
     </button>
+    {previewOpen ? <TitlePreview item={movie} onClose={() => setPreviewOpen(false)} onPlay={() => { setPreviewOpen(false); onPlay(movie, imageRef.current); }} /> : null}
+    </>
   );
 });
 

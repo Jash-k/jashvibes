@@ -126,7 +126,7 @@ export function useWatchSources(context, season, episode) {
              * until the TTL expired. That is what made Retry look broken. */
             if (retry > 0) p.set('retry', String(retry));
             if (context.reference) p.set('reference', context.reference);
-            const data = await requestJson(`/api/watch/source?${p}`, controller.signal, 35000);
+            const data = await requestJson(`/api/watch/source?${p}`, controller.signal, provider === 'mp4' ? 90000 : 35000);
             candidates = data.candidates || [];
             // A provider may answer with usable candidates *and* a caveat (direct
             // MP4 says so when every host refused). Keep it: silently listing dead
@@ -183,7 +183,7 @@ export function useWatchSources(context, season, episode) {
   };
   const fatal = () => {
     if (state.status !== 'ready' || state.candidates[state.index]?.kind === 'embed') return;
-    const candidateIndex = state.candidates.findIndex((c) => !tried.current.has(c.url));
+    const candidateIndex = state.candidates.findIndex((c) => c.health !== 'dead' && !tried.current.has(c.url));
     if (candidateIndex >= 0 && tried.current.size < MAX_PROVIDER_ALTERNATIVES) {
       tried.current.add(state.candidates[candidateIndex].url); setState((s) => ({ ...s, index: candidateIndex, error: '' }));
     } else if (selection === 'auto') next();

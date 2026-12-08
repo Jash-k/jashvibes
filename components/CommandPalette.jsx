@@ -14,6 +14,7 @@ export default function CommandPalette({ open, onClose }) {
   const [status, setStatus] = useState('idle');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
+  const dialogRef = useRef(null);
   const router = useRouter();
   const pathname = usePathname();
   const scope = pathname.startsWith('/vault') ? 'vault' : pathname.startsWith('/live') ? 'live' : pathname.startsWith('/music') ? 'music' : 'home';
@@ -38,13 +39,20 @@ export default function CommandPalette({ open, onClose }) {
   }, [open, onClose]);
 
   useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
-      setQuery('');
-      setResults([]);
-    }
-  }, [open]);
+    if (!open) { setQuery(''); setResults([]); return undefined; }
+    const previous = document.activeElement;
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    const trap = (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(false); return; }
+      if (event.key !== 'Tab') return;
+      const nodes = [...(dialogRef.current?.querySelectorAll('input,button,a[href]') || [])].filter(node => !node.disabled && node.getClientRects().length);
+      if (!nodes.length) return;
+      if (event.shiftKey && document.activeElement === nodes[0]) { event.preventDefault(); nodes.at(-1).focus(); }
+      else if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0].focus(); }
+    };
+    document.addEventListener('keydown', trap, true);
+    return () => { clearTimeout(timer); document.removeEventListener('keydown', trap, true); previous?.focus?.(); };
+  }, [open, onClose]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -128,6 +136,7 @@ export default function CommandPalette({ open, onClose }) {
       // The palette is a modal search: assistive tech has to be told it opened, and that it is
       // the thing in front of the page it covers.
       role="dialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label={labels[scope]}
     >
@@ -211,6 +220,8 @@ export default function CommandPalette({ open, onClose }) {
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-red-500" />
               Searching TMDB titles...
             </div>
+          ) : status === 'error' ? (
+            <div role="alert" className="p-8 text-center text-sm text-zinc-300">Search is temporarily unavailable. <button type="button" className="underline" onClick={() => { const value = query; setQuery(''); setTimeout(() => setQuery(value), 0); }}>Retry</button></div>
           ) : results.length === 0 ? (
             <div className="p-8 text-center text-sm text-zinc-500">
               No results found for &ldquo;{query}&rdquo;.
