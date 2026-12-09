@@ -16,6 +16,7 @@ import { navigateWithPoster } from '@/lib/posterTransition';
 import TitlePreview from '@/components/TitlePreview';
 import EmptyState from '@/components/EmptyState';
 import RailFocus from '@/components/rail/RailFocus';
+import HomeRowNavigation from './HomeRowNavigation';
 
 // The command palette is a 252-line modal that only exists after the user presses
 // Cmd/Ctrl-K, so it has no business in the home page's initial bundle — the same
@@ -365,7 +366,7 @@ function CatalogRow({ id, label, items = [], info, status, error, onMore, onItem
 
   return (
     <section aria-labelledby={`row-${id}`} className="jv-row">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 pr-24">
         <div className="flex items-center gap-2.5">
           <h2 id={`row-${id}`} className="jv-h2">{label}</h2>
           <span className="jv-chip">{items.length}{total ? ` / ${total}` : ''}</span>
@@ -391,13 +392,14 @@ function CatalogRow({ id, label, items = [], info, status, error, onMore, onItem
           ))}
         </div>
       ) : items.length ? (
-        <div className="jv-row-strip" role="list">
+        <HomeRowNavigation label={label}>
           {items.map((item, index) => (
             <div
               key={`${item.type}-${item.tmdbId || item.id || item.title}`}
               data-reveal
               style={revealStyle(index, 8)}
               className="jv-row-tile"
+              data-home-tile
               role="listitem"
             >
               <MediaCard item={item} onItemMatched={onItemMatched} />
@@ -407,13 +409,14 @@ function CatalogRow({ id, label, items = [], info, status, error, onMore, onItem
             <button
               type="button"
               onClick={onMore}
+              data-home-tile
               disabled={Boolean(info?.loading)}
               className="jv-row-more"
             >
               {info?.loading ? 'Loading…' : `Load more ${label.toLowerCase()}`}
             </button>
           ) : null}
-        </div>
+        </HomeRowNavigation>
       ) : empty ? (
         <EmptyState title={`No ${label.toLowerCase()} yet`} message="This catalogue returned no titles." action={{ label: 'Browse Vault', href: '/vault' }} />
       ) : null}
@@ -675,9 +678,9 @@ export default function HomeClient({ initialHero = null }) {
 
       <section ref={revealRef} className="mx-auto flex w-full max-w-[1500px] flex-col gap-7 px-4 pb-20 pt-5 sm:px-6 sm:gap-9 lg:px-8">
         {continuing.length ? <section aria-labelledby="continue-heading">
-          <h2 id="continue-heading" className="mb-4 text-xl font-black text-txt-1">Continue watching</h2>
-          <div className="flex gap-4 overflow-x-auto pb-2">
-            {continuing.map((item) => <div key={item.key} className="relative w-36 shrink-0 sm:w-44">
+          <h2 id="continue-heading" className="mb-4 pr-24 text-xl font-black text-txt-1">Continue watching</h2>
+          <HomeRowNavigation label="Continue watching" list={false} className="flex gap-4 overflow-x-auto pb-2">
+            {continuing.map((item) => <div key={item.key} data-home-tile className="relative w-36 shrink-0 sm:w-44">
               <Link href={item.href} className="block overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 hover:border-red-500/60">
                 <div className="aspect-[2/3] bg-zinc-800">{item.posterUrl ? <img src={item.posterUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center p-3 text-center text-sm">{item.title}</div>}</div>
                 <div className="p-3"><p className="truncate text-sm font-bold">{item.title}</p>
@@ -687,7 +690,7 @@ export default function HomeClient({ initialHero = null }) {
               </Link>
               <button type="button" onClick={() => removeContinueWatching(item.key)} aria-label={`Remove ${item.title} from Continue watching`} className="absolute right-2 top-2 rounded-full bg-black/80 px-2 py-1 text-white">×</button>
             </div>)}
-          </div>
+          </HomeRowNavigation>
         </section> : null}
         {scrapeError && (movies.length || series.length) ? (
           <EmptyState title="Catalogue unavailable" message={scrapeError} errorRef="home-catalogue" action={{ label: 'Retry', onClick: () => window.location.reload() }} />

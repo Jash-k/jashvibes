@@ -3917,3 +3917,13 @@ a.is-pending { opacity:0.62; }
 .jlv-schedule-empty { color:#a1a1aa; font-size:12px; }
 @media (max-height:700px) and (min-width:1024px) { .jlv-schedule-card { min-height:60px; padding:7px; } }
 @container (min-width:480px) and (max-width:719px) { .jlv-schedule-card:nth-child(n+4) { display:none; } }
+
+/* Tiny row controls stay usable with a remote, mouse or touch. */
+.jv-home-row-navigation { position:relative; min-width:0; }
+.jv-home-row-controls { position:absolute; z-index:2; right:0; top:-42px; display:flex; align-items:center; gap:3px; padding:3px; border:1px solid #ffffff25; border-radius:999px; background:#17131c; }
+.jv-home-row-controls button { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; color:#fff; font-size:24px; line-height:1; }
+.jv-home-row-controls button:hover, .jv-home-row-controls button:focus-visible { background:#ffffff24; color:#fbbf24; }
+.jv-home-row-controls button.is-edge { opacity:.5; }
+.jv-home-row-controls span { width:3px; height:3px; border-radius:50%; background:#fbbf24; }
+.jv-home-row-navigation [data-home-tile] { scroll-margin-inline:12px; }
+@media (prefers-reduced-motion:reduce) { .jv-home-row-navigation * { scroll-behavior:auto !important; } }

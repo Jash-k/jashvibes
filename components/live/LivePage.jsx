@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { LIVE_CATEGORIES } from '@/lib/live/categories';
 import { readJson } from '@/lib/apiRead';
+import { readSessionCache, writeSessionCache } from '@/lib/clientCache';
 import { groupMatches } from '@/lib/live/catalogue';
 import { channelProgrammes, currentProgramme } from '@/lib/live/guide';
 import LivePlayer from './Player';
@@ -35,11 +36,31 @@ export default function LivePage() {
   const [guide, setGuide] = useState({ programmes: [], channels: [] });
   const [clock, setClock] = useState(0);
   useEffect(() => {
-    let alive = true;
-    const loadGuide = () => fetch('/api/live/guide', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(data => { if (alive) setGuide({ programmes: data?.programmes || [], channels: data?.channels || [] }); }).catch(() => { if (alive) setGuide({ programmes: [], channels: [] }); });
+    let alive = true, timer, etag = '';
+    const controller = new AbortController();
+    const loadGuide = async () => {
+      try {
+        const response = await fetch('/api/live/guide', { cache: 'no-store', signal: controller.signal, background: true, headers: etag ? { 'If-None-Match': etag } : {} });
+        if (response.status === 304) { if (alive) timer = setTimeout(loadGuide, 5 * 60 * 1000); return; }
+        if (!response.ok) throw new Error('Guide unavailable');
+        etag = response.headers.get('etag') || '';
+        const data = await response.json();
+        if (!alive) return;
+        if (!data.loading) {
+          const next = { programmes: data.programmes || [], channels: data.channels || [] };
+          setGuide(next); writeSessionCache('jash:live:guide', next, { large: true });
+        }
+        timer = setTimeout(loadGuide, data.loading ? Math.max(5000, data.retryInMs || 0) : 5 * 60 * 1000);
+      } catch {
+        // Keep the last good schedule during transient network failures.
+        if (alive) timer = setTimeout(loadGuide, 60000);
+      }
+    };
+    const savedGuide = readSessionCache('jash:live:guide', 30 * 60 * 1000);
+    if (savedGuide?.programmes && savedGuide?.channels) setGuide(savedGuide);
     setClock(Date.now()); loadGuide();
-    const timer = setInterval(() => { setClock(Date.now()); loadGuide(); }, 60000);
-    return () => { alive = false; clearInterval(timer); };
+    const clockTimer = setInterval(() => setClock(Date.now()), 60000);
+    return () => { alive = false; controller.abort(); clearTimeout(timer); clearInterval(clockTimer); };
   }, []);
   const guideIds = (group) => {
     const jio = group?.sourceId?.startsWith('jio-');

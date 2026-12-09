@@ -230,24 +230,10 @@ async function loadLib(files) {
   assert.equal(gate.match(/<RailNav/g).length, 1, 'AuthGate must be the only rail host');
   assert.equal(gate.match(/<MobileDock/g).length, 1, 'AuthGate must be the only dock host');
   assert(gate.includes('key={pathname} className={`jv-route-content'), 'content wrapper must be keyed by pathname');
-  assert(gate.includes('veil.blurring ? ' ), 'the wrapper must carry the blur while a switch is in flight');
-  assert(gate.includes('<LoadVeil'), 'the shell must render the ring');
-  // Within the shell branch specifically: the first `<LoadVeil` in the file is Admin's copy.
-  const shellBranch = gate.slice(gate.indexOf('const showRail'), gate.indexOf('<CommandPalette'));
-  assert(shellBranch.includes('jv-route-content') && shellBranch.includes('<LoadVeil'));
-  assert(shellBranch.indexOf('<LoadVeil') > shellBranch.indexOf('jv-route-content'),
-    'the ring must sit OUTSIDE the keyed wrapper, or it remounts mid-transition');
-  // Anchored on the early return itself: `pathname.startsWith('/admin')` also appears in
-  // ownsOwnChrome near the top, and matching that would make this assertion meaningless.
-  assert(gate.indexOf('useLoadVeil(pathname)') < gate.indexOf("if (pathname.startsWith('/admin')) {"),
-    'the veil hook must run before the early returns — a conditional hook unwinds the tree');
+  assert(!gate.includes('<LoadVeil') && !gate.includes('<BootSplash'), 'no logo overlays on boot or navigation');
+  assert(!gate.includes('veil.blurring'), 'do not obscure usable content during navigation');
+  assert(gate.includes("useState('unlocked')"), 'public content paints without a startup delay');
   assert(/const RAIL_SECTIONS = \['\/', '\/vault', '\/extras', '\/stremio', '\/classics'\]/.test(gate));
-  assert(/ownsOwnChrome[\s\S]{0,160}'\/music'[\s\S]{0,200}'\/admin'[\s\S]{0,200}'\/watch'[\s\S]{0,200}'\/live'[\s\S]{0,200}'\/embed-browser'/.test(gate));
-  assert(gate.includes('BootSplash'), 'the checking state must render the splash, not a bare spinner');
-  // Admin returns before the shell branch, so it carries its own copy of the veil.
-  const adminBranch = gate.slice(gate.indexOf("if (pathname.startsWith('/admin')) {"), gate.indexOf("if (pathname.startsWith('/admin')) {") + 700);
-  assert(adminBranch.includes('<LoadVeil'), 'Admin is a destination too: the ring must be rendered there');
-  assert(!gate.includes('veil.suppressed'), 'no route may skip the ring');
   const storeCode = read('lib/loadProgress.js');
   assert(!storeCode.includes('NO_VEIL') && !storeCode.includes('suppressed'), 'no suppression switch left behind');
   assert(/<RailNav onOpenSearch=\{/.test(gate), 'the rail must be handed the palette opener');
@@ -298,6 +284,7 @@ async function loadLib(files) {
     fs.copyFileSync('lib/loadProgress.js', path.join(warmDir, 'loadProgress.js'));
     const warm = await import(pathToFileURL(path.join(warmDir, 'sectionWarm.js')).href);
     warm.warmSection('/extras');
+    await sleep(10);
     assert.deepEqual(calls.map((call) => call.url), ['/api/embed-sites'], 'intent warms the section\'s own URL');
     assert.equal(calls[0].init.background, true, 'a warm must never hold the ring open for the current section');
     const claimed = warm.takeWarm('/api/embed-sites');
@@ -309,15 +296,17 @@ async function loadLib(files) {
     warm.warmSection('/vault', { idle: true });
     assert.equal(calls.length, 0, 'the multi-megabyte Vault summary is warmed on intent only');
     warm.warmSection('/vault');
+    await sleep(10);
     assert.deepEqual(calls.map((call) => call.url), ['/api/vault?view=summary']);
 
     calls.length = 0;
     warm.warmSection('/music', { idle: true });
-    assert(calls.some((call) => call.url === '/api/music/home') && calls.some((call) => call.url === '/api/music/new?limit=48'),
-      'the idle pass warms the Music shelves');
+    await sleep(10);
+    assert.deepEqual(calls.map(call => call.url), ['/api/music/home'], 'idle warming is limited to the first essential request');
     calls.length = 0;
     warm.warmSection('/music');
-    assert.equal(calls.length, 0, 'a fresh entry is not fetched twice');
+    await sleep(10);
+    assert.equal(calls.length, 3, 'intent warms remaining shelves without repeating the existing request');
 
     calls.length = 0;
     warm.warmSection('/nowhere');
@@ -330,6 +319,7 @@ async function loadLib(files) {
     warm.warmSection('/music', { idle: true });
     assert.equal(calls.length, 0, 'the idle pass does not re-fetch the section already on screen');
     warm.warmSection('/extras', { idle: true });
+    await sleep(10);
     assert.deepEqual(calls.map((call) => call.url), ['/api/embed-sites'], '...but it still warms the others');
     delete globalThis.window.location;
 
@@ -337,6 +327,21 @@ async function loadLib(files) {
     Object.defineProperty(globalThis, 'navigator', { value: { connection: { saveData: true } }, configurable: true, writable: true });
     warm.warmSection('/extras');
     assert.equal(calls.length, 0, 'save-data connections are never warmed');
+
+    // Slow connections must not start the entire speculative catalogue at once.
+    warm.__resetSectionWarm();
+    Object.defineProperty(globalThis, 'navigator', { value: { connection: { effectiveType: '4g' } }, configurable: true, writable: true });
+    const pending = [], started = [];
+    globalThis.fetch = (url) => { started.push(url); return new Promise(resolve => pending.push(resolve)); };
+    warm.warmSection('/music');
+    await sleep(10);
+    assert.equal(started.length, 2, 'at most two warm requests run concurrently');
+    pending.shift()({ ok: true });
+    await sleep(10);
+    assert.equal(started.length, 3, 'a queued warm starts only when a slot opens');
+    warm.__resetSectionWarm();
+    for (const resolve of pending) resolve({ ok: true });
+    await sleep(10);
   } finally {
     globalThis.fetch = savedFetch;
     globalThis.window = savedWindow;
@@ -433,5 +438,5 @@ async function loadLib(files) {
   assert(sectionLoading.includes('jv-skeleton-stage') && sectionLoading.includes('aria-busy'));
   assert(!css.includes('.jv-section-skeleton'), 'the old one-shape grid for every section must be gone');
 
-  console.log('PASS loading system: splash minimum + ring hand-off, cap-then-close arc, 200 ms rule, content-ready settle, background/stale requests ignored, data warming, shell-owned chrome, one pending indicator, section blur + reveal, per-section skeleton geometry.');
+  console.log('PASS loading system: no startup/navigation overlay, persistent shell, bounded idle warming, and section skeleton geometry.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

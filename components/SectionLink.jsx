@@ -60,10 +60,10 @@ function useIdleWarm(href) {
     if (connection?.saveData || /2g/.test(connection?.effectiveType || '')) return undefined;
     const run = () => { done.current = true; router.prefetch(href); warmSection(href, { idle: true }); };
     if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(run, { timeout: 2500 });
+      const id = window.requestIdleCallback(run, { timeout: 5000 });
       return () => window.cancelIdleCallback?.(id);
     }
-    const timer = window.setTimeout(run, 1200);
+    const timer = window.setTimeout(run, 3000);
     return () => window.clearTimeout(timer);
   }, [href, router]);
   return null;

@@ -43,23 +43,23 @@ async function refresh(url) {
   cache = { ...data, at: Date.now(), url };
   retryAfter = 0;
 }
-export async function GET() {
+export async function GET(request) {
   const configured = String(process.env.LIVE_EPG_URL ?? '').trim();
   const url = configured || DEFAULT_GUIDE;
   // Explicit opt-out remains possible without changing the deployment.
   if (configured.toLowerCase() === 'off') return NextResponse.json({ configured: false, programmes: [], channels: [] }, { headers: { 'Cache-Control': 'no-store' } });
-  try {
-    if ((!cache || cache.url !== url || Date.now() - cache.at > TTL) && Date.now() >= retryAfter) {
-      if (!inflight) inflight = refresh(url).catch(error => { retryAfter = Date.now() + RETRY_COOLDOWN; throw error; }).finally(() => { inflight = null; });
-      await inflight;
-    }
-  } catch { /* retain last good feed; expired programmes are never shown */ }
-  if (!cache || cache.url !== url) return NextResponse.json({ configured: true, programmes: [], channels: [], error: 'Guide temporarily unavailable' }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+  if ((!cache || cache.url !== url || Date.now() - cache.at > TTL) && Date.now() >= retryAfter && !inflight) {
+    // Stale-while-revalidate: never block a viewer on a remote XMLTV download.
+    inflight = refresh(url).catch(() => { retryAfter = Date.now() + RETRY_COOLDOWN; }).finally(() => { inflight = null; });
+  }
+  if (!cache || cache.url !== url) return NextResponse.json({ configured: true, loading: true, retryInMs: Math.max(0, retryAfter - Date.now()), programmes: [], channels: [] }, { headers: { 'Cache-Control': 'no-store' } });
+  const etag = `"guide-${cache.at}"`;
+  if (request.headers.get('if-none-match') === etag) return new NextResponse(null, { status: 304, headers: { ETag: etag, 'Cache-Control': 'private, no-cache' } });
   const now = Date.now();
   // Keep the current programme and a small upcoming schedule per channel.
   const counts = new Map();
   const programmes = cache.programmes.filter(row => row.end > now && row.start < now + 24 * 60 * 60 * 1000)
     .sort((a, b) => a.start - b.start)
     .filter(row => { const key = row.channelId.toLowerCase(); const count = counts.get(key) || 0; counts.set(key, count + 1); return count < 4; });
-  return NextResponse.json({ configured: true, programmes, channels: cache.channels, updatedAt: cache.at, stale: now - cache.at > TTL }, { headers: { 'Cache-Control': 'private, max-age=60' } });
+  return NextResponse.json({ configured: true, programmes, channels: cache.channels, updatedAt: cache.at, stale: now - cache.at > TTL }, { headers: { ETag: etag, 'Cache-Control': 'private, no-cache' } });
 }

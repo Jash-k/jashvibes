@@ -1,17 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { clearSessionCaches } from '@/lib/clientCache';
 import MobileDock from '@/components/MobileDock';
 import Icon from '@/components/Icons';
 import RailNav from '@/components/rail/RailNav';
-import BootSplash from '@/components/BootSplash';
-import LoadVeil from '@/components/LoadVeil';
-import useLoadVeil from '@/components/useLoadVeil';
-import { splashPhase } from '@/lib/bootPhase';
-import { installFetchTracker } from '@/lib/loadProgress';
 
 // The palette lives in the shell so search works from every section, not only Home.
 const CommandPalette = dynamic(() => import('@/components/CommandPalette'), { ssr: false });
@@ -24,11 +19,6 @@ const RAIL_SECTIONS = ['/', '/vault', '/extras', '/stremio', '/classics'];
 const ownsOwnChrome = (pathname = '') => pathname.startsWith('/music') || pathname.startsWith('/admin')
   || pathname.startsWith('/watch') || pathname.startsWith('/live') || pathname.startsWith('/embed-browser');
 const wantsRail = (pathname = '') => RAIL_SECTIONS.includes(pathname) || RAIL_SECTIONS.includes(`/${pathname.split('/')[1] || ''}`);
-
-// Installed at module scope, not in an effect: a page's own effects run before the shell's,
-// so the first section's requests would otherwise be invisible to the ring. `installFetchTracker`
-// is idempotent and no-ops on the server.
-installFetchTracker();
 
 const STORAGE_KEY = 'jash_theatre_access_token';
 
@@ -141,20 +131,6 @@ export default function AuthGate({ children }) {
   const [status, setStatus] = useState('unlocked');
   const [error, setError] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [splashElapsed, setSplashElapsed] = useState(0);
-  const bootedAt = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
-
-  // One clock for the splash: it ticks only while the first paint is still on screen
-  // and stops as soon as the gate has settled past the minimum, so it costs nothing.
-  useEffect(() => {
-    if (status !== 'checking' && splashPhase({ status, elapsedMs: splashElapsed }).visible === false) return undefined;
-    const timer = setInterval(() => {
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      setSplashElapsed(now - bootedAt.current);
-    }, 120);
-    return () => clearInterval(timer);
-  }, [status, splashElapsed]);
-
   // Search intent from the rail (and anywhere else that wants it later).
 
   // Public viewing: do not require or mint a theatre session.
@@ -196,41 +172,20 @@ export default function AuthGate({ children }) {
     setStatus('locked');
   }
 
-  // Section switches: the ring lives in the shell, outside the keyed route wrapper, so it is
-  // continuous across the commit while the content under it changes. See lib/loadProgress.js.
-  // Called before any early return — Admin skips the shell, but hooks must still run in the
-  // same order on every route or React unwinds the whole tree on the way in and out.
-  const veil = useLoadVeil(pathname);
-
-  if (pathname.startsWith('/admin')) {
-    // Admin skips the shell (no rail, no dock, no keyed route wrapper), but it is a destination
-    // like any other, so the ring is rendered here too — otherwise "every route" would quietly
-    // mean "every route except the one at the bottom of the rail".
-    return (
-      <>
-        {children}
-        {veil.visible ? <LoadVeil revealing={veil.revealing} label={veil.label || 'Admin'} /> : null}
-      </>
-    );
-  }
-
-  const splash = splashPhase({ status, elapsedMs: splashElapsed });
+  if (pathname.startsWith('/admin')) return children;
 
   /* Unlocked: the shell. Rail and dock persist across every section, so a switch
      only ever repaints the content — which is what removes the flicker. */
-  if (status === 'unlocked' && !splash.visible) {
+  if (status === 'unlocked') {
     const showRail = wantsRail(pathname) && !ownsOwnChrome(pathname);
     return (
       <>
         <a href="#jv-main-content" className="jv-skip-link">Skip to content</a>
         {showRail ? <RailNav onOpenSearch={() => setPaletteOpen(true)} /> : null}
-        {/* One keyed wrapper: every pathname change re-runs the content fade-in. While a
-            switch is in flight it also carries the blur — applied at mount if the load is
-            still running, so a freshly committed page never flashes sharp before it blurs. */}
-        <div id="jv-main-content" tabIndex={-1} key={pathname} className={`jv-route-content${!ownsOwnChrome(pathname) ? ' jv-mobile-chrome' : ''}${veil.blurring ? ' is-loading' : ''}`} aria-busy={veil.blurring || undefined}>
+        {/* Keep the navigation shell mounted while each route renders its own fallback. */}
+        <div id="jv-main-content" tabIndex={-1} key={pathname} className={`jv-route-content${!ownsOwnChrome(pathname) ? ' jv-mobile-chrome' : ''}`}>
           {children}
         </div>
-        {veil.visible ? <LoadVeil revealing={veil.revealing} label={veil.label} /> : null}
         {!ownsOwnChrome(pathname) ? <><DayNightToggle /><MobileDock /></> : null}
         {/* Search is the bottom item of the desktop rail. A phone has no rail, so the same
             action is a round button in the top-left corner on *every* page, including the two
@@ -252,19 +207,6 @@ export default function AuthGate({ children }) {
         )}
         <CommandPalette open={paletteOpen} onClose={setPaletteOpen} />
       </>
-    );
-  }
-
-  /* First paint: one branded stage shared by the splash and the unlock card, so the
-     gate resolving never flashes black or moves the card. */
-  if (splash.visible) {
-    return (
-      <BootSplash
-        phase={splash.phase}
-        status={status}
-        elapsedMs={splashElapsed}
-        hint="Still checking your access — you can enter your password instead."
-      />
     );
   }
 
