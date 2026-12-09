@@ -2,7 +2,6 @@
 import Link from 'next/link';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
 import { takeWarm } from '@/lib/sectionWarm';
-import { noteReady } from '@/lib/loadProgress';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 const CACHE_KEY = 'jash:extras:v1';
 // The collection is restored before the first paint. On the server there is nothing to restore.
@@ -38,12 +37,12 @@ export default function ExtrasApp() {
       successful.current = true;
       setSites(data.sites || []); setDegraded(!!data.degraded); setStatus('ready');
       writeSessionCache(CACHE_KEY, { sites: data.sites || [], degraded: !!data.degraded });
-      noteReady();
+
     } catch (err) { if (!controller.signal.aborted && id === generation.current) { setError('The website collection could not be refreshed. Please retry.'); if (!successful.current) setStatus('error'); } }
   }, []);
   useRestoreEffect(() => {
     const cached = readSessionCache(CACHE_KEY);
-    if (Array.isArray(cached?.sites)) { successful.current = true; setSites(cached.sites); setDegraded(!!cached.degraded); setStatus('ready'); noteReady(); }
+    if (Array.isArray(cached?.sites)) { successful.current = true; setSites(cached.sites); setDegraded(!!cached.degraded); setStatus('ready'); }
     const prefs = readSessionCache(CACHE_KEY + ':prefs');
     if (prefs) setQuery(prefs.query || '');
     setRestored(true); restoreScroll(CACHE_KEY);

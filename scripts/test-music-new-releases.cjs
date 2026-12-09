@@ -130,7 +130,6 @@ const SEARCH_ALBUMS = { results: [{ id: 'na1', title: 'Search Album', type: 'alb
   const library = fs.readFileSync('components/music/CanvasLibrary.jsx', 'utf8');
   assert(library.includes('New albums') && library.includes('New tracks'), 'the New tab shows both shelves, each named');
   assert(library.includes('showDate={newShelf}'), 'both shelves show release dates');
-  assert(library.includes('noteReady'), 'the tab reports when its content is on screen');
   const shell = fs.readFileSync('components/music/MusicShell.jsx', 'utf8');
   assert(shell.includes("useState('new')"), 'a fresh visit opens on New');
   const bits = fs.readFileSync('components/music/CanvasBits.jsx', 'utf8');

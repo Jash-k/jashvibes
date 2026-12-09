@@ -8,12 +8,12 @@ import EmptyState from '@/components/EmptyState';
 import { VaultTile, SkeletonGrid } from '@/components/vault/VaultCards';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
 import { takeWarm } from '@/lib/sectionWarm';
-import { noteReady } from '@/lib/loadProgress';
 import { readApi, isAbort } from '@/lib/apiRead';
 import { watchHref } from '@/lib/watch/policy';
 import { navigateWithPoster } from '@/lib/posterTransition';
 import { VAULT_TABS, vaultCategory, sourceOrderFirst, latestVaultFirst, vaultSearchMatch } from '@/lib/vaultBrowse';
 import { hasVaultQuality } from '@/lib/vaultSummary';
+import { countVaultFacetValues, eraOf, sourceBucket } from '@/lib/vaultFacets';
 import { useReveal } from '@/lib/useReveal';
 import './vault-lens.css';
 
@@ -22,8 +22,6 @@ const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEf
 const EMPTY = { qualities: [], era: '', rating: '', language: '', sources: '', letter: '' };
 const ERAS = ['2020s', '2010s', '2000s', '1990s', '1980s', 'Earlier'];
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('');
-function eraOf(year) { return year >= 2020 ? '2020s' : year >= 2010 ? '2010s' : year >= 2000 ? '2000s' : year >= 1990 ? '1990s' : year >= 1980 ? '1980s' : year > 0 ? 'Earlier' : ''; }
-function sourceBucket(count) { return count <= 1 ? '1' : count === 2 ? '2' : count <= 4 ? '3–4' : '5+'; }
 function matches(item, filters, query, skip = '') {
   if (!vaultSearchMatch(item, query)) return false;
   if (skip !== 'quality' && filters.qualities.length && !filters.qualities.some((q) => hasVaultQuality(item, q))) return false;
@@ -90,7 +88,7 @@ export default function VaultPage() {
       /* `large`: the catalogue is megabytes, and serializing it here would stall the
        * main thread right as the grid paints. */
       writeSessionCache(CACHE_KEY, { ...payload, etag: response.headers.get('etag') || '' }, { large: true });
-      noteReady();
+
     } catch (err) { if (!controller.signal.aborted && !isAbort(err)) { setError(err.message); setStatus((previous) => previous === 'ready' ? previous : 'error'); } }
     finally { if (!controller.signal.aborted) setRefreshing(false); }
   }, []);
@@ -98,7 +96,7 @@ export default function VaultPage() {
   // Vault shows its grid rather than a skeleton. On the server there is nothing to restore.
   useRestoreEffect(() => {
     const cached = readSessionCache(CACHE_KEY, CACHE_TTL);
-    if (Array.isArray(cached?.movies)) { setData(cached); setStatus('ready'); noteReady(); }
+    if (Array.isArray(cached?.movies)) { setData(cached); setStatus('ready'); }
     const prefs = readSessionCache(CACHE_KEY + ':prefs');
     if (prefs) {
       if (prefs.tab === 'all' || VAULT_TABS.some(t => t.id === prefs.tab)) setTab(prefs.tab);
@@ -162,15 +160,17 @@ export default function VaultPage() {
   const reveal = useReveal(`${tab}|${sort}|${query}|${JSON.stringify(filters)}|${visible}`);
   const patch = (value) => setFilters((old) => ({ ...old, ...value }));
   const counts = useMemo(() => {
+    // Facet counts are only visible in the open menu; skip expensive work while browsing.
+    if (!filtersOpen) return {};
     const result = {};
     const dimensions = ['quality', 'year', 'rating', 'language', 'sources', 'letter'];
     for (const dimension of dimensions) {
       const values = dimension === 'quality' ? ['1080p', '720p', 'HD', '360p'] : dimension === 'year' ? ERAS : dimension === 'rating' ? ['5','6','7','8','unrated'] : dimension === 'sources' ? ['1','2','3–4','5+'] : dimension === 'letter' ? ALPHABET : [...(data?.facets?.languages || []).map(l => l.code), 'unknown'];
       const eligible = collection.filter(movie => matches(movie, filters, needle, dimension));
-      result[dimension] = Object.fromEntries(values.map(value => [value, eligible.filter(movie => dimension === 'quality' ? hasVaultQuality(movie, value) : dimension === 'year' ? eraOf(movie.year) === value : dimension === 'rating' ? value === 'unrated' ? !movie.rating : Number(movie.rating) >= Number(value) : dimension === 'sources' ? sourceBucket(movie.embedCount) === value : dimension === 'language' ? (movie.language || 'unknown') === value : movie.letter === value).length]));
+      result[dimension] = countVaultFacetValues(eligible, dimension, values);
     }
     return result;
-  }, [collection, filters, needle, data?.facets]);
+  }, [filtersOpen, collection, filters, needle, data?.facets]);
   const count = (dimension, value) => counts[dimension]?.[value] || 0;
   const selected = VAULT_TABS.find((item) => item.id === tab);
   const activeCount = filters.qualities.length + ['era', 'rating', 'language', 'sources', 'letter'].filter(key => filters[key]).length + Number(sort !== 'source') + Number(dense);

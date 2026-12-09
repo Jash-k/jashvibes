@@ -3,7 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { pickLandingGroup } from '@/lib/live/landing';
 import { readSessionCache, writeSessionCache } from '@/lib/clientCache';
 import { takeWarm } from '@/lib/sectionWarm';
-import { noteReady } from '@/lib/loadProgress';
 import { readApi, isAbort } from '@/lib/apiRead';
 
 /** The viewer's own choice of source, remembered on this device. */
@@ -142,7 +141,7 @@ export default function useLiveCatalogue(preferredChannelId = '') {
       writeSessionCache(cacheKey(requested), next);
       setError('');
       setStatus('ready');
-      noteReady();
+
     } catch (e) {
       if (refresh && channelsRef.current.length) return;
       // A cancelled load is not a failure: the next navigation loads its own list.
@@ -166,7 +165,7 @@ export default function useLiveCatalogue(preferredChannelId = '') {
     setChannels(cached.channels);
     setActive((prev) => nextActive(prev, cached.channels, false, preferredRef.current));
     setStatus('ready');
-    noteReady();
+
   }, [sourceRequest]);
 
   useEffect(() => { load({ refresh: restoredRef.current }); }, [load, reloadKey, sourceRequest]);

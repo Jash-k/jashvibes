@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { readSessionCache, restoreScroll, saveScroll, writeSessionCache } from '@/lib/clientCache';
 import { takeWarm } from '@/lib/sectionWarm';
-import { noteReady } from '@/lib/loadProgress';
 import { POSTER_SIZES_ATTR, tmdbImageSrcSet } from '@/lib/tmdbPoster';
 import Icon from '@/components/Icons';
 import { parseReleaseQuality } from '@/lib/quality';
@@ -523,8 +522,6 @@ export default function HomeClient({ initialHero = null }) {
     });
     setScrapeStatus('ready');
     restoreScroll(HOME_CACHE_KEY);
-    // The rows are on screen: a switch into Home has nothing left to wait for.
-    noteReady();
   }, []);
 
   useEffect(() => {
@@ -560,7 +557,7 @@ export default function HomeClient({ initialHero = null }) {
           },
         });
         setScrapeStatus('ready');
-        noteReady();
+
       } catch (error) {
         if (controller.signal.aborted) return;
         setScrapeError(error.message || 'Unable to load scraped titles');

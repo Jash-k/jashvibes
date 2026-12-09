@@ -3459,64 +3459,15 @@ html.day-mode .jv-vault-page {
    3. each skeleton matches the geometry of the section it stands in for, so the
       arrival of real content moves nothing. */
 
-/* Boot stage: shared by the splash and the unlock card, so the gate resolving
-   never flashes black or jumps the card. */
+/* Access card stage. */
 .jv-boot { position:fixed; inset:0; z-index:120; display:grid; place-items:center; overflow:auto;
   background:#050012; color:#f2eefc;
   background-image:radial-gradient(circle at 18% 10%, rgba(217,70,239,0.20), transparent 44%),
                    radial-gradient(circle at 84% 90%, rgba(56,189,248,0.16), transparent 46%); }
 .jv-boot-card-stage { padding:1.5rem; }
-.jv-boot-splash { display:flex; flex-direction:column; align-items:center; gap:0.9rem; text-align:center; }
-.jv-boot-word { margin:0; font-family:var(--font-display, serif); font-size:1.55rem; letter-spacing:0.06em; }
-.jv-boot-note { margin:0; font-size:0.78rem; color:#b9b2cf; }
-/* The splash logo is drawn by RingLogo (a ring around the mark) — the linear bar it
-   replaced, and its `jv-boot-fill` keyframe, are gone for good: the ring *is* the progress. */
-
-/* ── The ring ────────────────────────────────────────────────────────────────
-   One object for the boot splash and every section switch. `stroke-dashoffset` is the
-   progress, so the arc is drawn by the same number that decides when the page appears;
-   the head is a small lit dot at the tip, which is what makes it read as light travelling
-   along a track instead of a bar filling up. */
-.jv-ring { position:relative; display:grid; place-items:center; }
-.jv-ring svg { position:absolute; inset:0; transform:rotate(-90deg); }
-.jv-ring-track { fill:none; stroke:rgba(255,255,255,0.10); }
-.jv-ring-arc { fill:none; stroke-linecap:round; transition:stroke-dashoffset 80ms linear; filter:drop-shadow(0 0 6px rgba(56,189,248,0.5)); }
-.jv-ring-head { filter:drop-shadow(0 0 7px rgba(255,255,255,0.9)); }
-.jv-ring-logo { border-radius:999px; object-fit:contain; opacity:0.8; filter:brightness(var(--jv-ring-bright, 0.9));
-  animation:jv-ring-blink 1.6s ease-in-out infinite; }
-@keyframes jv-ring-blink {
-  0%,100% { opacity:0.78; transform:scale(0.988); }
-  50% { opacity:1; transform:scale(1.012); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .jv-ring-logo { animation:none; opacity:0.95; }
-  .jv-ring-arc { transition:none; }
-}
-
-/* ── The veil: the ring over the blurred section ─────────────────────────────
-   Above the content, below the rail (z-40) and the dock (z-60) so the chrome stays sharp
-   and pressable — a shell that greys out its own navigation reads as broken. It never
-   swallows a tap: pointer-events:none. */
-.jv-veil { position:fixed; inset:0; z-index:35; display:grid; place-items:center; pointer-events:none;
-  background:radial-gradient(420px circle at 50% 46%, rgba(5,0,18,0.72), rgba(5,0,18,0.30) 62%, rgba(5,0,18,0.04)); }
-.jv-veil-inner { display:grid; justify-items:center; gap:14px; }
-.jv-veil-label { margin:0; font:600 0.82rem/1 system-ui; letter-spacing:0.02em; color:#cdc6e4; }
-.jv-veil.is-revealing { animation:jv-veil-out 220ms ease-out both; }
-@keyframes jv-veil-out { to { opacity:0; transform:scale(1.04); } }
-@media (max-width:640px) { .jv-veil-inner { padding-bottom:64px; } } /* clear of the dock */
-
 /* Content-only crossfade. The key on this wrapper changes with the pathname, so a
    section switch fades its content in while the rail and dock stay perfectly still. */
 .jv-route-content { min-height:100dvh; animation:jv-content-in 200ms ease-out both; }
-/* Blurred while a switch is in flight. Applied at mount when the load is still running, so a
-   freshly committed page never flashes sharp; removed in one step to reveal — the transition
-   below is what you see as the section arriving. The animation is switched off here on
-   purpose: `jv-content-in` animates transform, and an animation beats a transition, so the
-   blur's scale would be cancelled for its first 200 ms. */
-.jv-route-content.is-loading { animation:none; filter:blur(18px) saturate(0.85) brightness(0.5); transform:scale(1.028); }
-.jv-route-content { transition:filter 220ms ease-out, transform 220ms ease-out; }
-@media (max-width:640px) { .jv-route-content.is-loading { filter:blur(12px) saturate(0.85) brightness(0.55); } }
-@media (prefers-reduced-motion: reduce) { .jv-route-content { transition:none; } }
 @keyframes jv-content-in { from { opacity:0; transform:translate3d(0,6px,0); } to { opacity:1; transform:none; } }
 
 /* The 200 ms rule: a route fallback is invisible while a warm route lands, then

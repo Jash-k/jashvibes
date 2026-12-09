@@ -3,7 +3,6 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { TAMIL_MUSIC_DIRECTORS } from '@/lib/tamilMusicDirectors';
 import { CollectionCards, Cover, IconButton, Status, TrackRows } from './CanvasBits';
-import { noteReady } from '@/lib/loadProgress';
 
 export const LIBRARY_TABS = [
   { id: 'new', label: 'New' }, { id: 'tracks', label: 'Tracks' }, { id: 'albums', label: 'Albums' },
@@ -37,10 +36,6 @@ export default function CanvasLibrary({ music, tab, setTab, query, setQuery, onP
   const searchQuery = useDeferredValue(query);
   const searching = Boolean(searchQuery.trim());
   const state = tab === 'artists' ? { status: 'ready' } : searching ? { status: music.searchStatus } : tab === 'new' ? music.fresh : tab === 'tracks' ? music.trending : tab === 'artists' ? { status: 'ready' } : music.facets?.[tab];
-  // This tab has something to show (or a final "nothing here"): a switch into Music has
-  // nothing left to wait for, whether the list came from the cache, a warm or the network.
-  const tabReady = state?.status === 'ready';
-  useEffect(() => { if (tabReady) noteReady(); }, [tabReady]);
   // The New tab is JioSaavn's own New Releases feed: albums and singles, newest first.
   const newShelf = tab === 'new' && !searching && !detail;
   const results = music.searchResults || {};
