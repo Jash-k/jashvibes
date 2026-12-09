@@ -173,20 +173,20 @@ export default function VaultPage() {
   }, [collection, filters, needle, data?.facets]);
   const count = (dimension, value) => counts[dimension]?.[value] || 0;
   const selected = VAULT_TABS.find((item) => item.id === tab);
-  const activeCount = filters.qualities.length + ['era', 'rating', 'language', 'sources', 'letter'].filter(key => filters[key]).length + Number(tab !== 'all') + Number(sort !== 'source') + Number(dense);
-  const resetControls = () => { setFilters(EMPTY); setTab('all'); setSort('source'); setDense(false); };
+  const activeCount = filters.qualities.length + ['era', 'rating', 'language', 'sources', 'letter'].filter(key => filters[key]).length + Number(sort !== 'source') + Number(dense);
+  const resetControls = () => { setFilters(EMPTY); setSort('source'); setDense(false); };
   return <main className="jv-vault-page jv-rail-shift vl-page">
     <section className="vl-content" ref={content}>
       <header className="vl-header jv-ambient-header">{movies[0]?.poster ? <div aria-hidden="true" className="jv-header-halo" style={{ backgroundImage: `url("${movies[0].poster}")` }} /> : null}<div><h1 className="vl-wordmark" aria-label="MoViE VaULT"><span className="vl-wordmark-movie">MoViE</span>{' '}<span className="vl-wordmark-vault">VaULT</span></h1></div><div className="vl-header-actions"><Link href="/classics" className="vl-refresh vl-retro"><Icon name="film" className="h-4 w-4"/>ReTro</Link><button type="button" className="vl-refresh vl-refresh-icon" disabled={refreshing} onClick={() => load(true)} aria-label={refreshing ? 'Refreshing Vault' : 'Refresh Vault'} title={refreshing ? 'Refreshing…' : 'Refresh Vault'} aria-busy={refreshing}><Icon name="refresh" className={`h-4 w-4${refreshing ? ' vl-refresh-spinning' : ''}`}/></button></div></header>
       <label className="vl-search"><Icon name="search" className="h-5 w-5"/><span className="sr-only">Search titles or year</span><input type="search" placeholder="Search titles or year…" value={query} onChange={(event) => setQuery(event.target.value)}/>{query ? <button type="button" aria-label="Clear search" onClick={() => setQuery('')}>×</button> : null}</label>
-      <div className="vl-filter-toolbar" ref={filtersMenu}>
+      <div className="vl-filter-toolbar">
+        <div className="vl-filter-group" ref={filtersMenu}>
         <button ref={filtersButton} type="button" className="vl-filter-trigger" aria-expanded={filtersOpen} aria-controls="vault-filter-menu" onClick={() => setFiltersOpen(value => !value)}>
           <span aria-hidden="true">☰</span><span>Filters &amp; sort</span>{activeCount ? <span className="vl-filter-count" aria-label={`${activeCount} active settings`}>{activeCount}</span> : null}<span className="vl-filter-caret" aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
         </button>
         {filtersOpen ? <div id="vault-filter-menu" className="vl-filter-menu" role="region" aria-label="Vault filters and sorting">
           <div className="vl-filter-menu-head"><div><strong>Refine your Vault</strong><p>Changes apply instantly</p></div><button type="button" onClick={resetControls} disabled={!activeCount}>Reset all</button></div>
           <div className="vl-filter-fields">
-            <label>Category<select value={tab} onChange={e => setTab(e.target.value)}><option value="all">All titles ({movies.length})</option>{VAULT_TABS.map(item => <option key={item.id} value={item.id}>{item.label} ({tabCounts[item.id] || 0})</option>)}</select></label>
             <label>Sort by<select value={sort} onChange={e => setSort(e.target.value)}><option value="source">MoviesDa order</option><option value="latest">Latest updates</option><option value="added">Recently added</option><option value="year">Release year</option><option value="rating">Top rated</option><option value="az">A–Z</option><option value="sources">Most sources</option></select></label>
             <fieldset className="vl-filter-quality"><legend>Quality <span>Choose any</span></legend><div>{['1080p', '720p', 'HD', '360p'].map(value => { const active = filters.qualities.includes(value), total = count('quality', value); return <label key={value}><input type="checkbox" checked={active} disabled={!active && !total} onChange={() => patch({ qualities: active ? filters.qualities.filter(item => item !== value) : [...filters.qualities, value] })}/><span>{value} <small>({total})</small></span></label>; })}</div></fieldset>
             <label>Release era<select value={filters.era} onChange={e => patch({ era: e.target.value })}><option value="">Any year</option>{ERAS.map(value => <option key={value} value={value} disabled={!count('year', value) && filters.era !== value}>{value} ({count('year', value)})</option>)}</select></label>
@@ -198,6 +198,14 @@ export default function VaultPage() {
           </div>
           <div className="vl-filter-menu-foot"><span aria-live="polite">{results.length} matching titles</span><button type="button" onClick={() => { setFiltersOpen(false); filtersButton.current?.focus(); }}>Done</button></div>
         </div> : null}
+        </div>
+        <label className="vl-category-control">
+          <span>Category</span>
+          <select value={tab} onChange={e => setTab(e.target.value)} aria-label="Vault category">
+            <option value="all">All titles ({movies.length})</option>
+            {VAULT_TABS.map(item => <option key={item.id} value={item.id}>{item.label} ({tabCounts[item.id] || 0})</option>)}
+          </select>
+        </label>
       </div>
       <div className="vl-results-head"><h2>{query.trim() ? 'Search Vault' : selected?.label || 'All titles'}</h2><span>{results.length} titles · {sort === 'latest' ? 'Latest catalogue updates' : 'Filtered catalogue'}</span></div>
       {error ? <EmptyState title="Vault unavailable" message={error} errorRef="vault-catalogue" action={{ label: 'Retry', onClick: () => load(true) }} /> : null}
