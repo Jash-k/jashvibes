@@ -10,22 +10,26 @@ export function useAudioPlayback({ elementRef, trackKey, url, autoplay, onReady,
   useEffect(() => {
     const audio = elementRef.current;
     if (!audio || !url) return undefined;
-    let cancelled = false, player = null;
+    let cancelled = false, player = null, announced = false, failedOnce = false;
     const resume = previous.current.key === trackKey ? previous.current.position : 0;
-    const timer = setTimeout(() => { if (!cancelled) handlers.current.onError?.('Audio did not become playable within 20 seconds.'); }, 20000);
+    const timer = setTimeout(() => { if (!cancelled && !failedOnce) { failedOnce = true; handlers.current.onError?.('Audio did not become playable within 20 seconds.', 'stream'); } }, 20000);
     const ready = () => {
-      if (cancelled) return;
+      if (cancelled || announced || failedOnce) return;
+      announced = true;
       clearTimeout(timer);
       if (resume > 0 && Number.isFinite(audio.duration)) { try { audio.currentTime = Math.min(resume, Math.max(0, audio.duration - 0.2)); } catch {} }
       handlers.current.onReady?.();
-      if (handlers.current.autoplay) audio.play().catch(() => {});
+      if (handlers.current.autoplay) audio.play().catch(error => {
+        if (!cancelled && error?.name === 'NotAllowedError') handlers.current.onError?.('Tap Play to start audio.', 'permission');
+      });
     };
-    const failed = () => { if (!cancelled) { clearTimeout(timer); handlers.current.onError?.('This audio URL could not be played.'); } };
-    audio.addEventListener('canplay', ready, { once: true });
-    audio.addEventListener('error', failed);
+    const failed = () => { if (!cancelled && audio.error && !failedOnce) { failedOnce = true; clearTimeout(timer); handlers.current.onError?.('This audio URL could not be played.', 'stream'); } };
+    const shakaFailed = (event) => { if (event?.detail?.severity === 1) return; if (!cancelled && !failedOnce) { failedOnce = true; clearTimeout(timer); handlers.current.onError?.('This audio URL could not be played.', 'stream'); } };
     (async () => {
       try {
         audio.pause(); audio.removeAttribute('src'); audio.load();
+        audio.addEventListener('canplay', ready, { once: true });
+        audio.addEventListener('error', failed);
         if (!isHlsUrl(url) || audio.canPlayType('application/vnd.apple.mpegurl')) {
           audio.src = url; audio.preload = 'auto'; audio.load(); return;
         }
@@ -35,7 +39,7 @@ export function useAudioPlayback({ elementRef, trackKey, url, autoplay, onReady,
         player = new shaka.Player(); await player.attach(audio);
         if (cancelled) { await player.destroy(); return; }
         player.configure({ streaming: { bufferingGoal: 20, rebufferingGoal: 2 } });
-        player.addEventListener('error', failed);
+        player.addEventListener('error', shakaFailed);
         await player.load(url, undefined, 'application/x-mpegurl');
         if (!cancelled) ready();
       } catch (e) { if (!cancelled) { clearTimeout(timer); handlers.current.onError?.(e.message || 'Audio attachment failed.'); } }

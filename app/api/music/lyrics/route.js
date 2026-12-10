@@ -94,6 +94,8 @@ function writeBundle(key, entry) {
  */
 async function resolveBundle({ song, title, artist, album, duration, exclude = '', skipCache = false, skipMemory = false }) {
   const key = lyricsSongKey(song);
+  // Rejection-scoped requests must never reuse or replace unfiltered answers.
+  if (exclude) { skipCache = true; skipMemory = true; }
   if (!skipMemory) {
     const memory = readBundle(key);
     if (memory) return { ...memory, cached: true };
@@ -131,7 +133,7 @@ async function resolveBundle({ song, title, artist, album, duration, exclude = '
     // actually answered: a lookup where one source timed out says nothing about the song, and
     // caching it (even for the 12-hour miss window) is the "works sometimes" bug in slow motion.
     const complete = !(looked.failures || []).some((item) => item.outcome === 'error');
-    if (entry.result || (entry.list.length && complete)) {
+    if (!exclude && complete && (entry.result || entry.list.length)) {
       writeBundle(key, entry);
       writeLyricsCache(song, {
         status: entry.result ? 'ok' : 'none', payload: entry.result, reason: entry.reason || '',
@@ -139,8 +141,8 @@ async function resolveBundle({ song, title, artist, album, duration, exclude = '
       });
     }
     return { ...entry, cached: false };
-  })().finally(() => { if (key) pending.delete(key); });
-  if (key) pending.set(key, work);
+  })().finally(() => { if (key && pending.get(key) === work) pending.delete(key); });
+  if (key && !skipCache && !skipMemory) pending.set(key, work);
   return work;
 }
 

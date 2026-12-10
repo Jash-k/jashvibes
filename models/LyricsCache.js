@@ -14,6 +14,7 @@ const schema = new mongoose.Schema(
     key: { type: String, required: true, unique: true, index: true },
     status: { type: String, enum: ['ok', 'none'], required: true },
     matchVersion: { type: Number, default: 0 },
+    selectionVersion: { type: Number, default: 0 },
     payload: { type: mongoose.Schema.Types.Mixed, default: null },
     // Every record the one search returned for this song, in the order the panel shows them
     // (this song's own records first), plus the id the matcher chose. Stored with the payload so

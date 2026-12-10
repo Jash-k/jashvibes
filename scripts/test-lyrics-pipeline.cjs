@@ -161,7 +161,7 @@ const load=p=>import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(
   'the list reads the same lookup the stage does, so a song costs one lookup');
  assert.ok(route.includes("const busy = bundle.reason === 'provider-error'")&&route.includes('busy, stale: busy,'),
   'a source outage is reported as busy, with the answer that was remembered for the song');
- assert.ok(route.includes('if (entry.result || (entry.list.length && complete)) {')&&route.includes('const poisoned ='),
+ assert.ok(route.includes('if (!exclude && complete && (entry.result || entry.list.length)) {')&&route.includes('const poisoned ='),
   'only what was found is remembered, and a miss recorded during an outage is not a verdict');
  // A lookup where a source timed out is not a fact about the song: it is not written at all.
  assert.ok(route.includes("const complete = !(looked.failures || []).some((item) => item.outcome === 'error')"),

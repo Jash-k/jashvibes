@@ -130,7 +130,7 @@ function useMusicController(enabled) {
   const lyrics = lyricState.signature === lyricSignature ? lyricState.lyrics : '';
   const lyricsStatus = !lyricsKey ? 'idle' : lyricState.signature === lyricSignature ? lyricState.status : 'loading';
   const [error, setError] = useState('');
-  const collectionGeneration = useRef(0), collectionRequest = useRef(null), currentTrackRef = useRef(''), attemptedAudio = useRef(new Set()), initialized = useRef(false);
+  const collectionGeneration = useRef(0), collectionRequest = useRef(null), currentTrackRef = useRef(''), attemptedAudio = useRef(new Set()), refreshAudio = useRef(false), playbackGeneration = useRef(0), initialized = useRef(false);
   const [homeWarning, setHomeWarning] = useState('');
   const [favorites, setFavorites] = useState([]);
   const [recents, setRecents] = useState([]);
@@ -321,6 +321,7 @@ function useMusicController(enabled) {
     if (!track) return;
     if (Array.isArray(nextQueue) && nextQueue.length) setQueue(dedupeQueue(nextQueue));
     autoAdvanceRef.current = false;
+    playbackGeneration.current += 1;
     setShouldAutoplay(autoplay);
     if (trackKey(track) !== currentTrackRef.current) { setActiveDetail(null); setCurrentTime(0); }
     setActive(track);
@@ -338,6 +339,7 @@ function useMusicController(enabled) {
         setPlayerStatus('loading');
         setError('');
         attemptedAudio.current = new Set();
+        refreshAudio.current = false;
         const detail = await getTrackDetail(active);
         if (cancelled) return;
         setActiveDetail(detail);
@@ -354,14 +356,36 @@ function useMusicController(enabled) {
   }, [active?.seokey]);
 
   useAudioPlayback({ elementRef: videoRef, trackKey: activeDetail?.seokey || '', url: activeDetail?.streamUrls?.[quality] || '', autoplay: shouldAutoplay,
-    onReady: () => setPlayerStatus('ready'), onError: (message) => { setPlayerStatus('error'); setError(message); },
+    onReady: () => { setError(''); setPlayerStatus('ready'); },
+    onError: (message, kind) => {
+      const key = trackKey(activeDetail);
+      if (!key || key !== currentTrackRef.current) return;
+      if (kind === 'permission') { setPlayerStatus('error'); setError(message); return; }
+      const failed = activeDetail?.streamUrls?.[quality];
+      if (failed) attemptedAudio.current.add(failed);
+      const alternative = Object.entries(activeDetail?.streamUrls || {}).find(([, url]) => url && !attemptedAudio.current.has(url));
+      if (alternative && attemptedAudio.current.size < 3) {
+        setError(''); setPlayerStatus('loading'); setQuality(alternative[0]); return;
+      }
+      if (!refreshAudio.current && active?.seokey) {
+        refreshAudio.current = true;
+        const generation = playbackGeneration.current;
+        songCacheRef.current.delete(key);
+        setError(''); setPlayerStatus('loading');
+        // Clear the element first so the same refreshed URL is attached again if necessary.
+        setActiveDetail(null);
+        getTrackDetail({ ...active, streamUrls: {} }).then(detail => {
+          if (playbackGeneration.current !== generation || currentTrackRef.current !== key) return;
+          attemptedAudio.current = new Set(); setActiveDetail(detail);
+          setQuality(chooseBestQuality(detail.streamUrls || {}));
+        }).catch(() => {
+          if (playbackGeneration.current === generation && currentTrackRef.current === key) { setError(message); setPlayerStatus('error'); }
+        });
+        return;
+      }
+      setError(message); setPlayerStatus('error');
+    },
   });
-  useEffect(() => {
-    if (playerStatus !== 'error' || !activeDetail?.streamUrls) return;
-    const failed = activeDetail.streamUrls[quality]; if (failed) attemptedAudio.current.add(failed);
-    const alternative = Object.entries(activeDetail.streamUrls).find(([, u]) => u && !attemptedAudio.current.has(u));
-    if (alternative && attemptedAudio.current.size < 3) { setError(''); setPlayerStatus('loading'); setQuality(alternative[0]); }
-  }, [playerStatus, activeDetail, quality]);
   useEffect(() => {
     const focus = (event) => { if (event.detail?.owner !== 'music') { videoRef.current?.pause(); setShouldAutoplay(false); } };
     window.addEventListener(MEDIA_FOCUS_EVENT, focus); return () => window.removeEventListener(MEDIA_FOCUS_EVENT, focus);
@@ -535,6 +559,7 @@ function useMusicController(enabled) {
 
   function closeMiniPlayer() {
     // Stop attachment and invalidate pending current-track requests; retain personal data and queue.
+    playbackGeneration.current += 1;
     currentTrackRef.current = '';
     setShouldAutoplay(false);
     videoRef.current?.pause();
@@ -833,8 +858,9 @@ function useMusicController(enabled) {
   }, [lyricSignature, lyricReady]);
   useEffect(() => () => lyricController.current.dispose(), []);
   function retryTrack() {
-    attemptedAudio.current = new Set(); songCacheRef.current.delete(trackKey(active)); setError('');
-    if (active) { setActiveDetail(null); getTrackDetail({ ...active, streamUrls: {} }).then((d) => { if (trackKey(d) === currentTrackRef.current) { setActiveDetail(d); setQuality(chooseBestQuality(d.streamUrls || {})); setPlayerStatus('loading'); setShouldAutoplay(true); } }).catch((e) => { setError(e.message); setPlayerStatus('error'); }); }
+    playbackGeneration.current += 1; refreshAudio.current = false; attemptedAudio.current = new Set(); songCacheRef.current.delete(trackKey(active)); setError('');
+    const generation = playbackGeneration.current;
+    if (active) { setActiveDetail(null); getTrackDetail({ ...active, streamUrls: {} }).then((d) => { if (generation === playbackGeneration.current && trackKey(d) === currentTrackRef.current) { setActiveDetail(d); setQuality(chooseBestQuality(d.streamUrls || {})); setPlayerStatus('loading'); setShouldAutoplay(true); } }).catch((e) => { if (generation === playbackGeneration.current && trackKey(active) === currentTrackRef.current) { setError(e.message); setPlayerStatus('error'); } }); }
   }
   function addToQueue(track) { setQueue((q) => dedupeQueue([...q, track])); }
   function backToAlbums() { ++collectionGeneration.current; collectionRequest.current?.abort(); setSelectedCollection(null); setCollectionStatus('idle'); setCenterTab('albums'); }
