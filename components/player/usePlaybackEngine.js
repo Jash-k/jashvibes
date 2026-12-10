@@ -204,7 +204,6 @@ export function usePlaybackEngine(options = {}) {
   const lastSampleTimeRef = useRef(0);
   const dropDrmRef = useRef(false);
   const offlineRef = useRef(typeof navigator !== 'undefined' ? navigator.onLine === false : false);
-  const suspendedRef = useRef(false);
   const ladderRef = useRef({ rungIndex: -1, counts: {}, startedAt: 0, reloadAttempts: 0 });
   const externalSubtitleRef = useRef(null);
   externalSubtitleRef.current = externalSubtitle;
@@ -1321,21 +1320,6 @@ export function usePlaybackEngine(options = {}) {
   useEffect(() => {
     if (typeof document === 'undefined' && typeof window === 'undefined') return undefined;
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        const live = derivePlaybackModel(videoRef.current).live;
-        if (live && !suspendedRef.current) {
-          suspendedRef.current = true;
-          generationRef.current += 1;
-          void destroyPlayer();
-        }
-        return;
-      }
-      if (suspendedRef.current) {
-        suspendedRef.current = false;
-        attach({ reason: 'foreground' });
-      }
-    };
     const onOnline = () => {
       if (!offlineRef.current) return;
       offlineRef.current = false;
@@ -1351,15 +1335,13 @@ export function usePlaybackEngine(options = {}) {
       offlineRef.current = true;
     };
 
-    document.addEventListener?.('visibilitychange', onVisibility);
     window.addEventListener?.('online', onOnline);
     window.addEventListener?.('offline', onOffline);
     return () => {
-      document.removeEventListener?.('visibilitychange', onVisibility);
       window.removeEventListener?.('online', onOnline);
       window.removeEventListener?.('offline', onOffline);
     };
-  }, [attach, destroyPlayer]);
+  }, [attach]);
 
   // ------------------------------------------------------- source transitions
   const signature = `${sourceKey}::${forceUrl}`;

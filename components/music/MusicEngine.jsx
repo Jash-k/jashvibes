@@ -1,6 +1,7 @@
 'use client';
 import { lyricRequestMetadata, LYRICS_MATCH_VERSION } from '@/lib/lyricsMatch';
 import { createLyricsController } from '@/lib/lyricsController';
+import { chooseUpcoming } from '@/lib/musicQueueNext';
 import { MusicContext } from './MusicContext';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -320,14 +321,15 @@ function useMusicController(enabled) {
   const playTrack = useCallback((track, nextQueue = null, autoplay = true) => {
     if (!track) return;
     if (Array.isArray(nextQueue) && nextQueue.length) setQueue(dedupeQueue(nextQueue));
-    autoAdvanceRef.current = false;
     playbackGeneration.current += 1;
     setShouldAutoplay(autoplay);
-    if (trackKey(track) !== currentTrackRef.current) { setActiveDetail(null); setCurrentTime(0); }
+    const key = trackKey(track);
+    const prepared = track.streamUrls && Object.values(track.streamUrls).some(Boolean) ? track : songCacheRef.current.get(key);
+    if (key !== currentTrackRef.current) { setActiveDetail(prepared || null); setCurrentTime(0); }
     setActive(track);
-    if (track.streamUrls && Object.values(track.streamUrls).some(Boolean)) {
-      setActiveDetail(track);
-      setQuality(chooseBestQuality(track.streamUrls));
+    if (prepared?.streamUrls && Object.values(prepared.streamUrls).some(Boolean)) {
+      setActiveDetail(prepared);
+      setQuality(chooseBestQuality(prepared.streamUrls));
     }
   }, []);
 
@@ -393,6 +395,10 @@ function useMusicController(enabled) {
 
   const queueTracks = useMemo(() => queue.filter((t) => t?.seokey || t?.trackId), [queue]);
 
+  const activeKey = trackKey(active);
+  const upcomingTrack = useMemo(() => chooseUpcoming(queueTracks, activeKey, trackKey, { shuffle: shuffleEnabled, repeat: repeatMode }),
+    [queueTracks, activeKey, shuffleEnabled, repeatMode]);
+
   async function prefetchTrack(track) {
     const key = trackKey(track);
     if (!key || songCacheRef.current.has(key) || prefetchingRef.current.has(key)) return;
@@ -404,26 +410,26 @@ function useMusicController(enabled) {
     if (!activeDetail) return;
     const currentKey = trackKey(activeDetail);
     const index = queueTracks.findIndex((track) => trackKey(track) === currentKey);
-    [queueTracks[index + 1], queueTracks[index + 2]].filter(Boolean).forEach(prefetchTrack);
-  }, [activeDetail?.seokey, queueTracks]);
-
-  const activeKey = trackKey(active);
+    const upcoming = [upcomingTrack, queueTracks[index + 1], queueTracks[index + 2]];
+    if (repeatMode === 'all' && index === queueTracks.length - 1) upcoming.push(queueTracks[0]);
+    upcoming.filter(Boolean).forEach(prefetchTrack);
+  }, [activeDetail?.seokey, queueTracks, repeatMode, upcomingTrack]);
   currentTrackRef.current = activeKey;
+  useEffect(() => { autoAdvanceRef.current = false; }, [activeKey]);
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
   const favoriteTracks = useMemo(() => dedupeQueue([...queueTracks, ...recents]).filter((track) => favoriteSet.has(trackKey(track))), [queueTracks, recents, favoriteSet]);
 
   function playNext(fromEnded = false) {
     const video = videoRef.current;
-    if (fromEnded && repeatMode === 'one' && video) { video.currentTime = 0; setShouldAutoplay(true); video.play().catch(() => {}); return; }
+    if (fromEnded && repeatMode === 'one' && video) { video.currentTime = 0; setShouldAutoplay(true); video.play().catch(() => { setPlayerStatus('error'); setError('Tap Play to resume audio.'); }); autoAdvanceRef.current = false; return; }
     if (!queueTracks.length) return;
-    const currentKey = trackKey(activeDetail || active);
-    const currentIndex = Math.max(0, queueTracks.findIndex((track) => trackKey(track) === currentKey));
-    let nextTrack = null;
-    if (shuffleEnabled && queueTracks.length > 1) {
-      const candidates = queueTracks.filter((track) => trackKey(track) !== currentKey);
-      nextTrack = candidates[Math.floor(Math.random() * candidates.length)];
-    } else if (currentIndex < queueTracks.length - 1) nextTrack = queueTracks[currentIndex + 1];
-    else if (repeatMode === 'all') nextTrack = queueTracks[0];
+    const nextTrack = upcomingTrack;
+    // Repeat-all on a one-song queue is a replay, not a new React selection.
+    if (fromEnded && nextTrack && trackKey(nextTrack) === trackKey(activeDetail || active) && video) {
+      video.currentTime = 0; setShouldAutoplay(true);
+      video.play().catch(() => { setPlayerStatus('error'); setError('Tap Play to resume audio.'); });
+      return;
+    }
     if (nextTrack) playTrack(nextTrack, queueTracks, true);
     else setIsPlaying(false);
   }
@@ -448,9 +454,9 @@ function useMusicController(enabled) {
 
     };
     const onDuration = () => setDuration(Number.isFinite(video.duration) ? video.duration : 0);
-    const onPlay = () => { claimMediaFocus('music'); setIsPlaying(true); };
+    const onPlay = () => { autoAdvanceRef.current = false; claimMediaFocus('music'); setIsPlaying(true); };
     const onPause = () => setIsPlaying(false);
-    const onEnded = () => { if (!autoAdvanceRef.current) playNext(true); };
+    const onEnded = () => { if (!autoAdvanceRef.current) { autoAdvanceRef.current = true; playNext(true); } };
     video.addEventListener('timeupdate', onTime);
     video.addEventListener('durationchange', onDuration);
     video.addEventListener('loadedmetadata', onDuration);
@@ -461,7 +467,7 @@ function useMusicController(enabled) {
   }, [activeKey, repeatMode, shuffleEnabled, queueTracks]);
 
   useEffect(() => {
-    if (!isPlaying || !hasMediaFocus('music') || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!hasMediaFocus('music') || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const detail = activeDetail || active;
     if (!detail) return;
 
@@ -483,8 +489,8 @@ function useMusicController(enabled) {
 
     const video = videoRef.current;
     const handlers = {
-      play: () => { setShouldAutoplay(true); videoRef.current?.play?.().catch(() => {}); },
-      pause: () => videoRef.current?.pause?.(),
+      play: () => { setShouldAutoplay(true); videoRef.current?.play?.().catch(() => { setPlayerStatus('error'); setError('Tap Play to resume audio.'); }); },
+      pause: () => { setShouldAutoplay(false); videoRef.current?.pause?.(); },
       previoustrack: () => playPrevious(),
       nexttrack: () => playNext(false),
       seekbackward: (event) => {
@@ -540,7 +546,7 @@ function useMusicController(enabled) {
     const video = videoRef.current;
     if (!active && queueTracks[0]) { playTrack(queueTracks[0], queueTracks, true); return; }
     if (!video) return;
-    if (video.paused) { setShouldAutoplay(true); video.play().catch(() => {}); } else video.pause();
+    if (video.paused) { setShouldAutoplay(true); video.play().catch(() => { setPlayerStatus('error'); setError('Unable to start audio. Please try again.'); }); } else { setShouldAutoplay(false); video.pause(); }
   }
 
   function cycleRepeat() { setRepeatMode((mode) => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off'); }

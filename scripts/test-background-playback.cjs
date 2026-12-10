@@ -1,0 +1,23 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+(async () => {
+  const source = fs.readFileSync('lib/musicQueueNext.js', 'utf8');
+  const { chooseUpcoming } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  const queue = [{ id: 'a' }, { id: 'b' }, { id: 'c' }], key = x => x.id;
+  const pick = (id, opts = {}) => chooseUpcoming(queue, id, key, opts)?.id;
+  assert.equal(pick('a'), 'b'); assert.equal(pick('c'), undefined);
+  assert.equal(pick('c', { repeat: 'all' }), 'a');
+  assert.equal(pick('a', { shuffle: true, random: () => 0.99 }), 'c');
+  assert.equal(chooseUpcoming([], 'a', key), null);
+  const music = fs.readFileSync('components/music/MusicEngine.jsx', 'utf8');
+  assert(music.includes('const upcoming = [upcomingTrack,'), 'prefetch the selected shuffle track');
+  assert(music.includes('const nextTrack = upcomingTrack;'), 'play the prepared choice');
+  assert(music.includes('autoAdvanceRef.current = true; playNext(true)'), 'duplicate ended events are gated');
+  assert(music.includes('setShouldAutoplay(false); videoRef.current?.pause?.()'), 'lock-screen pause cancels pending autoplay');
+  assert(!music.includes("if (!isPlaying || !hasMediaFocus('music')"), 'paused sessions retain controls');
+  const video = fs.readFileSync('components/player/usePlaybackEngine.js', 'utf8');
+  const lifecycle = video.slice(video.indexOf('// ----------------------------------------------------------- lifecycle sync'), video.indexOf('// ------------------------------------------------------- source transitions'));
+  assert(!lifecycle.includes('destroyPlayer') && !lifecycle.includes('visibilitychange'), 'hiding no longer tears down live playback');
+  assert(lifecycle.includes("addEventListener?.('online'"), 'online recovery remains wired');
+  console.log('PASS background playback: queue choice, prepared transition, duplicate-end guard, pause controls and live lifecycle');
+})().catch(error => { console.error(error); process.exitCode = 1; });
