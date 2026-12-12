@@ -3878,3 +3878,9 @@ a.is-pending { opacity:0.62; }
 .jv-home-row-controls span { width:3px; height:3px; border-radius:50%; background:#fbbf24; }
 .jv-home-row-navigation [data-home-tile] { scroll-margin-inline:12px; }
 @media (prefers-reduced-motion:reduce) { .jv-home-row-navigation * { scroll-behavior:auto !important; } }
+
+/* Hide the browser pointer along with the player controls during playback.
+   Descendants can specify cursor:pointer, so override them as well. */
+[data-dvp="root"].jv-idle, [data-dvp="root"].jv-idle * { cursor: none !important; }
+
+.jvp-row-audio { flex: none; color: #cabfff; font-size: 11px; font-weight: 700; }

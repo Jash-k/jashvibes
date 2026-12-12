@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { isHlsUrl } from '@/lib/musicCore';
 
 // Audio transport only: lyrics, browsing and queue transitions do not own attachment.
-export function useAudioPlayback({ elementRef, trackKey, url, autoplay, onReady, onError }) {
+export function useAudioPlayback({ elementRef, elementKey, trackKey, url, autoplay, onReady, onError }) {
   const previous = useRef({ key: '', position: 0 });
   const handlers = useRef({ autoplay, onReady, onError });
   handlers.current = { autoplay, onReady, onError };
@@ -51,5 +51,5 @@ export function useAudioPlayback({ elementRef, trackKey, url, autoplay, onReady,
       if (player) player.destroy().catch(() => {});
       audio.pause(); audio.removeAttribute('src'); audio.load();
     };
-  }, [elementRef, trackKey, url]);
+  }, [elementRef, elementKey, trackKey, url]);
 }

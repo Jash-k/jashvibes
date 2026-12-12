@@ -227,6 +227,7 @@ export default function UnifiedWatchPage() {
           quality: candidate.quality || '',
           host: hostOf(candidate.url),
           size: candidate.size || '',
+          audio: candidate.audio?.length ? candidate.audio.join(' / ') : 'Audio unknown',
           health: candidate.health || 'unknown',
           current: Number(sources.index) === index,
           onPick: () => { setTrailer(null); sources.chooseMirror(index); setPlaybackOpen(false); },
@@ -258,7 +259,7 @@ export default function UnifiedWatchPage() {
    * describes the shelf rather than the film in front of the viewer. */
   const activeRow = renditionRows.find((row) => row.current) || null;
   const playbackQualityLabel = isDirectLinks
-    ? [activeRow?.quality || 'HD', activeRow?.size].filter(Boolean).join(' · ')
+    ? [activeRow?.quality || 'HD', activeRow?.size, activeRow?.audio].filter(Boolean).join(' · ')
     : (renditionRows.length ? qualityLabelFor(selectedQuality) : 'One rendition');
   const playbackPolicy = useMemo(() => active && !embed ? createStreamPolicy(active, { expandDashKids: false }) : null, [active, embed]);
   const entry = useMemo(() => context ? {
@@ -407,7 +408,7 @@ export default function UnifiedWatchPage() {
                 // ambient scrim would sit ABOVE the isolated watch frame and blur it.
                 policy={{ ambient: false }}
                 playbackPolicy={playbackPolicy}
-                source={{ url: active.url, kind: active.kind || detectKind(active.url) }}
+                source={{ url: active.url, kind: active.kind || detectKind(active.url), fileAudio: isDirectLinks ? (active.audio?.length ? active.audio.join(' / ') : 'Audio unknown') : '' }}
                 display={{ title: context?.title, poster: context?.backdropUrl || context?.posterUrl, aspect: 'fill' }}
                 library={{ watchKey: key, entry, resume: true, persist: true }}
                 fullscreenTargetRef={shell}
@@ -521,7 +522,7 @@ export default function UnifiedWatchPage() {
                           key={row.key}
                           type="button"
                           aria-pressed={row.current}
-                          aria-label={`${row.quality || 'HD'}${row.host ? ` from ${row.host}` : ''}${row.size ? `, ${row.size}` : ''}${row.current ? ' (playing)' : ''}`}
+                          aria-label={`${row.quality || 'HD'}${row.host ? ` from ${row.host}` : ''}${row.size ? `, ${row.size}` : ''}${row.audio ? `, file audio: ${row.audio}` : ''}${row.current ? ' (playing)' : ''}`}
                           className={`jvp-panel-row${row.current ? ' is-current' : ''}`}
                           onClick={row.onPick}
                         >
@@ -530,6 +531,7 @@ export default function UnifiedWatchPage() {
                             <span className="jvp-row-q">{row.quality || 'HD'}</span>
                             {row.host ? <span className="jvp-row-host truncate">{row.host}</span> : null}
                             {row.size ? <span className="jvp-row-size">{row.size}</span> : null}
+                            {row.audio ? <span className="jvp-row-audio" title="Audio formats in file, not necessarily the active track">{row.audio}</span> : null}
                             {row.current ? <span className="jvp-row-now">playing</span> : null}
                             {/* The check lives here rather than in CSS ::after so it can
                                 sit inside the one flex line: as a pseudo element of the

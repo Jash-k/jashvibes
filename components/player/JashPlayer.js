@@ -27,6 +27,7 @@ import 'shaka-player/dist/controls.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePlaybackEngine } from './usePlaybackEngine';
+import { useTheatreSound } from '@/hooks/useTheatreSound';
 import { commandForKey, digitSeekPercent } from '@/lib/player/commands';
 import { INCIDENT_QUEUE_KEY } from '@/lib/player/prefs';
 import { buildHeaderFilter, createDirectPolicy } from '@/lib/player/policy/stream';
@@ -185,7 +186,9 @@ export function JashPlayer(props) {
   const [rotateIndex, setRotateIndex] = useState(activeIndex);
   useEffect(() => setRotateIndex(activeIndex), [activeIndex]);
 
-  const sourceKey = `${url}::${source.kind || ''}::${playbackPolicy?.name || ''}::${source.label || ''}::${library.watchKey || ''}`;
+  const [audioElementVersion, setAudioElementVersion] = useState(0);
+  const theatreRestore = useRef(null);
+  const sourceKey = `${url}::${source.kind || ''}::${playbackPolicy?.name || ''}::${source.label || ''}::${library.watchKey || ''}::audio-${audioElementVersion}`;
 
   const engine = usePlaybackEngine({
     policy: builtPolicy,
@@ -210,6 +213,22 @@ export function JashPlayer(props) {
 
   const setVideoRef = engine.setVideoRef;
   const videoEl = videoElProp || engine.videoEl;
+  const restoreNativeAudio = useCallback((state) => {
+    theatreRestore.current = state;
+    setAudioElementVersion((v) => v + 1);
+  }, []);
+  const theatre = useTheatreSound(videoEl, restoreNativeAudio);
+  useEffect(() => {
+    if (!videoEl || !theatreRestore.current) return undefined;
+    const restore = () => {
+      const saved = theatreRestore.current; if (!saved) return;
+      theatreRestore.current = null;
+      if (saved.time > 0 && Number.isFinite(videoEl.duration)) { try { videoEl.currentTime = Math.min(saved.time, videoEl.duration); } catch {} }
+      if (!saved.playing) videoEl.pause();
+    };
+    videoEl.addEventListener('loadedmetadata', restore, { once: true });
+    return () => videoEl.removeEventListener('loadedmetadata', restore);
+  }, [videoEl]);
 
   // Only the on-demand watch page opts in. The browser cannot inspect iframe players.
   const resumeEntry = useRef(library.entry); resumeEntry.current = library.entry;
@@ -273,11 +292,14 @@ export function JashPlayer(props) {
   const wrapRef = useRef(null);
   const trackRef = useRef(null);
   const hideTimerRef = useRef(0);
+  const pointerPositionRef = useRef(null);
   const pulseTimerRef = useRef(0);
   const busyRef = useRef(false);
   const [visible, setVisible] = useState(true);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [menu, setMenu] = useState(null);
+  const soundMenuRef = useRef(null);
+  useEffect(() => { if (menu === 'sound') soundMenuRef.current?.querySelector('button')?.focus(); }, [menu]);
   const [shortcutHelp, setShortcutHelp] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [locked, setLocked] = useState(false);
@@ -842,6 +864,15 @@ export function JashPlayer(props) {
         event.preventDefault();
         return;
       }
+      if (menu === 'sound' && event.target?.closest?.('[aria-label="Sound mode"]')) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          const buttons = [...soundMenuRef.current.querySelectorAll('button')];
+          const at = buttons.indexOf(document.activeElement);
+          buttons[(at + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus();
+          event.preventDefault(); event.stopPropagation();
+        }
+        return;
+      }
       if (event.key === '?' && wrapRef.current?.contains?.(document.activeElement) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) && !event.target?.isContentEditable) { event.preventDefault(); setShortcutHelp((value) => !value); return; }
       const name = commandForKey(event, { enabled: true });
       if (!name) return;
@@ -1121,6 +1152,7 @@ export function JashPlayer(props) {
   const aspectMode = isAspectMode(prefs.aspect) ? prefs.aspect : 'auto';
   const videoNode = children || (
     <video
+      key={audioElementVersion}
       ref={setVideoRef}
       playsInline
       autoPlay={autoPlay}
@@ -1195,9 +1227,19 @@ export function JashPlayer(props) {
       role="region"
       aria-label={`${display.title || title || 'Video'} player`}
       onPointerMove={(event) => {
-        // A mouse glide re-shows the chrome and restarts the idle clock. Touch pointers are ignored:
-        // taps wake via the gesture layer, and fingers do not hover.
-        if (event.pointerType === 'mouse') wake();
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        const previous = pointerPositionRef.current;
+        if (!previous || previous.x !== event.clientX || previous.y !== event.clientY) {
+          pointerPositionRef.current = { x: event.clientX, y: event.clientY }; wake();
+        }
+      }}
+      onMouseMove={(event) => {
+        // Some Samsung TV browsers only emit legacy mouse events. Ignore repeated
+        // stationary events, which otherwise keep resetting the idle timer.
+        const previous = pointerPositionRef.current;
+        if (!previous || previous.x !== event.clientX || previous.y !== event.clientY) {
+          pointerPositionRef.current = { x: event.clientX, y: event.clientY }; wake();
+        }
       }}
       onContextMenu={(event) => {
         if (event.target?.closest?.('[data-dvp="controls"]')) return;
@@ -1464,8 +1506,10 @@ export function JashPlayer(props) {
           </div>
 
           <div className="flex-1" />
+          {source.fileAudio ? <span className="mx-2 max-w-[35%] truncate text-[10px] font-semibold text-white/75 sm:text-xs" title={`File audio: ${source.fileAudio}`} aria-label={`File audio: ${source.fileAudio}`}>File: {source.fileAudio}</span> : null}
 
           <div className="flex items-center gap-0.5 sm:gap-0.5">
+            {!children && !videoElProp ? <button type="button" className="jvp-pill-btn" aria-label={`Sound mode: ${theatre.mode}`} aria-haspopup="dialog" aria-expanded={menu === 'sound'} onClick={() => setMenu(menu === 'sound' ? null : 'sound')}>Sound</button> : null}
             {/* Four controls, one tap each. The old bar hid most of its pills
                 behind breakpoints and stuffed the rest into a settings sheet;
                 every one of these is reachable on every device, and each is
@@ -1582,6 +1626,15 @@ export function JashPlayer(props) {
           liveStreams={Array.isArray(liveStreams) ? liveStreams : []}
           onPickLiveStream={(id) => { onPickLiveStream?.(id); setMenu(null); }}
         />
+      ) : null}
+      {menu === 'sound' ? (
+        <div ref={soundMenuRef} data-dvp="controls" role="dialog" aria-label="Sound mode" className="jvp-sheet absolute bottom-24 right-2 z-50 w-72 max-w-[90%] rounded-2xl p-4 text-white">
+          <p className="mb-2 text-sm font-bold">Sound mode</p>
+          <p className="mb-3 text-xs text-white/70">Theatre is simulated surround for stereo sources, not Dolby. Select Original for untouched audio.</p>
+          {[['original', 'Original'], ['stereo', 'Theatre Stereo'], ['surround', 'Theatre 5.1']].map(([value, label]) => <button key={value} type="button" className="jvp-panel-row" aria-pressed={theatre.mode === value} onClick={() => theatre.activate(value)}>{label}{theatre.mode === value ? ' ✓' : ''}</button>)}
+          {theatre.message ? <p role="status" className="mt-2 text-xs text-white/75">{theatre.message}</p> : null}
+          <button type="button" className="jvp-panel-row mt-2" onClick={() => { setMenu(null); wrapRef.current?.focus(); }}>Close</button>
+        </div>
       ) : null}
       {menu === 'aspect' ? (
         <AspectMenu

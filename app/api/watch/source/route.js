@@ -6,6 +6,7 @@ import { getStremioStreams } from '@/lib/stremioAddon';
 import { warmStremioRegistry } from '@/lib/stremioRegistry';
 import { matchMoviesda } from '@/lib/moviesdaSource';
 import { resolveMoviesdaMovie, sortByQuality, probeLink, searchMoviesdaMovie } from '@/lib/moviesda/resolve';
+import { annotateMp4Audio } from '@/lib/moviesda/audioMetadata';
 import { resolveMoviesdaSeries } from '@/lib/moviesda/series';
 import { resolveEmbedProvider } from '@/lib/providers/embedProviders';
 import { normalizeCandidates } from '@/lib/watch/policy';
@@ -115,6 +116,7 @@ export async function GET(request) {
       const item = result?.providers?.find((v) => v.id === 'mirchi') || result?.selected;
       if (item?.streamUrl) candidates = normalizeCandidates([{ url: item.streamUrl, kind: 'embed', label: 'Mirchi · source-controlled quality' }], provider);
     } else return NextResponse.json({ error: 'Unknown provider' }, { status: 400 });
+    if (provider === 'mp4') await annotateMp4Audio(candidates);
     return NextResponse.json({ provider, candidates, ...(note ? { note } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return NextResponse.json({ provider, candidates: [], error: error.message || 'Source unavailable' }, { status: 502, headers: { 'Cache-Control': 'no-store' } });

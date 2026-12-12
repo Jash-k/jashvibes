@@ -6,6 +6,7 @@ import { MusicContext } from './MusicContext';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useAudioPlayback } from '@/hooks/useAudioPlayback';
+import { useTheatreSound } from '@/hooks/useTheatreSound';
 import { MEDIA_FOCUS_EVENT, claimMediaFocus, hasMediaFocus } from '@/lib/player/mediaFocus';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -48,6 +49,11 @@ const useRestoreEffect = typeof window !== 'undefined' ? useLayoutEffect : useEf
 function useMusicController(enabled) {
 
   const videoRef = useRef(null);
+  const [audioElement, setAudioElement] = useState(null);
+  const [audioVersion, setAudioVersion] = useState(0);
+  const setAudioRef = useCallback((el) => { videoRef.current = el; setAudioElement(el); }, []);
+  const restoreAudio = useCallback((state) => { setShouldAutoplay(Boolean(state.playing)); setAudioVersion((v) => v + 1); }, []);
+  const theatre = useTheatreSound(audioElement, restoreAudio);
   const homeReady = useRef(false), homeRequest = useRef(null), lastHomeRead = useRef(0);
   const facetsRef = useRef({});
   const [facet, setFacet] = useState({ id: '', status: 'idle', items: [], error: '' });
@@ -357,7 +363,8 @@ function useMusicController(enabled) {
     return () => { cancelled = true; };
   }, [active?.seokey]);
 
-  useAudioPlayback({ elementRef: videoRef, trackKey: activeDetail?.seokey || '', url: activeDetail?.streamUrls?.[quality] || '', autoplay: shouldAutoplay,
+  const audioElementKey = `${activeDetail?.seokey || ''}:${activeDetail?.streamUrls?.[quality] || ''}:${audioVersion}`;
+  useAudioPlayback({ elementRef: videoRef, elementKey: audioElementKey, trackKey: activeDetail?.seokey || '', url: activeDetail?.streamUrls?.[quality] || '', autoplay: shouldAutoplay,
     onReady: () => { setError(''); setPlayerStatus('ready'); },
     onError: (message, kind) => {
       const key = trackKey(activeDetail);
@@ -464,7 +471,7 @@ function useMusicController(enabled) {
     video.addEventListener('pause', onPause);
     video.addEventListener('ended', onEnded);
     return () => { video.removeEventListener('timeupdate', onTime); video.removeEventListener('durationchange', onDuration); video.removeEventListener('loadedmetadata', onDuration); video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); video.removeEventListener('ended', onEnded); };
-  }, [activeKey, repeatMode, shuffleEnabled, queueTracks]);
+  }, [activeKey, repeatMode, shuffleEnabled, queueTracks, audioElementKey]);
 
   useEffect(() => {
     if (!hasMediaFocus('music') || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -870,7 +877,7 @@ function useMusicController(enabled) {
   }
   function addToQueue(track) { setQueue((q) => dedupeQueue([...q, track])); }
   function backToAlbums() { ++collectionGeneration.current; collectionRequest.current?.abort(); setSelectedCollection(null); setCollectionStatus('idle'); setCenterTab('albums'); }
-  return { videoRef, home, status, error, setError, homeWarning, loadHome, query, setQuery, searchResults, searchStatus, selectedCollection, collectionStatus, openAlbum, openArtist, openPlaylist, backToAlbums, queueTracks, playTrack, playNext, playPrevious, addToQueue, retryTrack, closeMiniPlayer, playingTrack, activeKey, currentTime, duration, quality, setQuality, qualityChips, playerStatus, isPlaying, togglePlay, seekTo, volume, changeVolume, toggleMute, muted, shuffleEnabled, setShuffleEnabled, repeatMode, cycleRepeat, favorites, favoriteSet, favoriteTracks, recents, toggleFavorite, centerTab, setCenterTab, lyrics, lyricsData, lyricsStatus, openLyrics, rejectLyrics, reloadLyrics, lyricSong, syncedLyricLines, activeLyricLineIndex, lyricRows, plainLyricLines, lyricAutoScroll, setLyricAutoScroll, lyricOffset, setLyricOffset, activeLyricRef, lyricBlur, setLyricBlur, facetLists, facet, facets, loadFacet, allShelfSongs, shelfCollections, trending, loadTrending, fresh, loadFresh, refreshImportedPlaylists, showSongCrud, setShowSongCrud, crudQuery, setCrudQuery, addImportedTrack, replaceImportedTrack, removeImportedTrack };
+  return { videoRef, setAudioRef, audioElementKey, theatre, home, status, error, setError, homeWarning, loadHome, query, setQuery, searchResults, searchStatus, selectedCollection, collectionStatus, openAlbum, openArtist, openPlaylist, backToAlbums, queueTracks, playTrack, playNext, playPrevious, addToQueue, retryTrack, closeMiniPlayer, playingTrack, activeKey, currentTime, duration, quality, setQuality, qualityChips, playerStatus, isPlaying, togglePlay, seekTo, volume, changeVolume, toggleMute, muted, shuffleEnabled, setShuffleEnabled, repeatMode, cycleRepeat, favorites, favoriteSet, favoriteTracks, recents, toggleFavorite, centerTab, setCenterTab, lyrics, lyricsData, lyricsStatus, openLyrics, rejectLyrics, reloadLyrics, lyricSong, syncedLyricLines, activeLyricLineIndex, lyricRows, plainLyricLines, lyricAutoScroll, setLyricAutoScroll, lyricOffset, setLyricOffset, activeLyricRef, lyricBlur, setLyricBlur, facetLists, facet, facets, loadFacet, allShelfSongs, shelfCollections, trending, loadTrending, fresh, loadFresh, refreshImportedPlaylists, showSongCrud, setShowSongCrud, crudQuery, setCrudQuery, addImportedTrack, replaceImportedTrack, removeImportedTrack };
 
 }
 export default function MusicProvider({ children }) {
@@ -912,7 +919,7 @@ export default function MusicProvider({ children }) {
     }; art.src = image;
     return () => { cancelled = true; art.onload = null; };
   }, [image]);
-  return <MusicContext.Provider value={music}>{children}<audio ref={music.videoRef} preload="auto" playsInline />{mini ? <div className="mu-global-mini" role="region" aria-label="Music mini player" style={{ backgroundColor: `rgb(${tint})` }}>
+  return <MusicContext.Provider value={music}>{children}<audio key={music.audioElementKey} ref={music.setAudioRef} preload="auto" playsInline />{mini ? <div className="mu-global-mini" role="region" aria-label="Music mini player" style={{ backgroundColor: `rgb(${tint})` }}>
     <Link href="/music" className="mu-mini-track" aria-label={`Open music player: ${music.playingTrack.title || 'current track'}`}>
       {image ? <img src={image} alt="" /> : <span className="mu-mini-art" aria-hidden="true">♫</span>}
       <span className="mu-mini-copy"><strong>{music.playingTrack.title || 'Untitled'}</strong><small>{music.playingTrack.artists || 'Music'}</small></span>
