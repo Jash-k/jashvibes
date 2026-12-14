@@ -3884,3 +3884,6 @@ a.is-pending { opacity:0.62; }
 [data-dvp="root"].jv-idle, [data-dvp="root"].jv-idle * { cursor: none !important; }
 
 .jvp-row-audio { flex: none; color: #cabfff; font-size: 11px; font-weight: 700; }
+
+/* The fullscreen target may be an outer watch shell with its own descendants. */
+.jv-fullscreen-idle-cursor, .jv-fullscreen-idle-cursor * { cursor: none !important; }

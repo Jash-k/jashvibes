@@ -116,6 +116,7 @@ export function JashPlayer(props) {
   const landscapePhone = useLandscapePhone();
   const online = useOnlineStatus();
 
+  const [audioCorsUrl, setAudioCorsUrl] = useState('');
   // --------------------------------------------------------------- policy build
   const url = String(source.url || playbackPolicy?.url || '');
   const wantsLive = Boolean(policy.live ?? liveProp ?? playbackPolicy?.live);
@@ -126,7 +127,15 @@ export function JashPlayer(props) {
   );
 
   const builtPolicy = useMemo(() => {
-    if (playbackPolicy?.resolve) return playbackPolicy;
+    if (playbackPolicy?.resolve) {
+      if (!audioCorsUrl) return playbackPolicy;
+      return { ...playbackPolicy, async resolve(args) {
+        const resolved = await playbackPolicy.resolve(args);
+        let match = false;
+        try { match = new URL(resolved.url, window.location.href).href === audioCorsUrl; } catch {}
+        return match ? { ...resolved, crossOrigin: 'anonymous' } : resolved;
+      } };
+    }
     const base = createDirectPolicy(url, {
       kind: source.kind && source.kind !== 'auto' ? source.kind : undefined,
       streamType: source.streamType,
@@ -159,7 +168,7 @@ export function JashPlayer(props) {
             : resolved.drm;
         return {
           ...resolved,
-          crossOrigin: source.crossOrigin ?? resolved.crossOrigin,
+          crossOrigin: audioCorsUrl === resolved.url ? 'anonymous' : (source.crossOrigin ?? resolved.crossOrigin),
           allowNativeHls: policy.allowNativeHls ?? allowNativeHls,
           drm: nextDrm,
           hasDrm: Boolean(drm?.clearKeys && Object.keys(drm.clearKeys).length) || Boolean(drm?.licenseServer) || resolved.hasDrm,
@@ -167,7 +176,7 @@ export function JashPlayer(props) {
         };
       },
     };
-  }, [allowNativeHls, display.title, drm, headerFilter, http, policy, playbackPolicy, source, url, wantsLive]);
+  }, [allowNativeHls, audioCorsUrl, display.title, drm, headerFilter, http, policy, playbackPolicy, source, url, wantsLive]);
 
   // --------------------------------------------------------------------- engine
   const sources = useMemo(
@@ -214,10 +223,21 @@ export function JashPlayer(props) {
   const setVideoRef = engine.setVideoRef;
   const videoEl = videoElProp || engine.videoEl;
   const restoreNativeAudio = useCallback((state) => {
+    setAudioCorsUrl('');
     theatreRestore.current = state;
     setAudioElementVersion((v) => v + 1);
   }, []);
-  const theatre = useTheatreSound(videoEl, restoreNativeAudio);
+  const prepareVideoAudio = useCallback((state) => {
+    setAudioCorsUrl(state.url); theatreRestore.current = state;
+    setAudioElementVersion((v) => v + 1);
+  }, []);
+  const theatre = useTheatreSound(videoEl, restoreNativeAudio, prepareVideoAudio);
+  useEffect(() => {
+    if (!audioCorsUrl || !videoEl) return undefined;
+    const fallback = () => restoreNativeAudio({time: Number(videoEl.currentTime) || 0, playing: !videoEl.paused});
+    videoEl.addEventListener('error', fallback, {once: true});
+    return () => videoEl.removeEventListener('error', fallback);
+  }, [audioCorsUrl, videoEl, restoreNativeAudio]);
   useEffect(() => {
     if (!videoEl || !theatreRestore.current) return undefined;
     const restore = () => {
@@ -368,6 +388,15 @@ export function JashPlayer(props) {
 
   // --------------------------------------------------------------- window/PiP/lock
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
+  // Watch fullscreen targets the surrounding shell, not the player itself.
+  // Apply idle cursor state to that exact fullscreen ancestor too, including its
+  // overlays; restore it on wake, fullscreen exit, target change and unmount.
+  useEffect(() => {
+    const target = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!target || !wrapRef.current || !target.contains(wrapRef.current)) return undefined;
+    target.classList.toggle('jv-fullscreen-idle-cursor', Boolean(isFullscreen && !visible && playing));
+    return () => target.classList.remove('jv-fullscreen-idle-cursor');
+  }, [isFullscreen, visible, playing]);
   const { pipActive, canPip, togglePip } = usePip(videoEl);
   useWakeLock(playing);
 

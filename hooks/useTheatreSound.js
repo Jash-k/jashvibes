@@ -6,7 +6,7 @@ import { makeTheatreGraph, theatreSourceAllowed } from '@/lib/player/theatreGrap
 // native audio therefore requires the owner to replace that element, not just
 // disconnect the audio graph. Never create a graph for opaque direct streams:
 // browsers silence their output, even when ordinary playback works.
-export function useTheatreSound(element, restoreNative) {
+export function useTheatreSound(element, restoreNative, prepareSource = null) {
   const graph = useRef(null);
   const generation = useRef(0);
   const [mode, setMode] = useState('original');
@@ -33,6 +33,24 @@ export function useTheatreSound(element, restoreNative) {
     if (requested === 'original') { original(); return; }
     if (!element || !element.currentSrc) { setMessage('Start playback before enabling Theatre Mode.'); return; }
     if (!theatreSourceAllowed(element)) {
+      // Some music CDNs allow CORS, but the currently playing element was loaded
+      // without it. Verify access first; only then allow the owner to reload it
+      // in anonymous mode. Never attach a Web Audio graph to an opaque response.
+      if (!element.mediaKeys && prepareSource && /^https?:/i.test(element.currentSrc)) {
+        const token = ++generation.current, url = element.currentSrc;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 4000);
+        try {
+          const response = await fetch(url, { mode: 'cors', credentials: 'omit', headers: { Range: 'bytes=0-0' }, cache: 'no-store', signal: controller.signal });
+          const ok = response.ok; await response.body?.cancel();
+          if (token !== generation.current || element.currentSrc !== url) return;
+          if (ok) {
+            prepareSource({ url, time: Number(element.currentTime) || 0, playing: !element.paused });
+            setMessage('Source prepared. Select Theatre mode again after playback resumes.'); return;
+          }
+        } catch { if (token !== generation.current) return; /* CORS, network, timeout or host refusal */ }
+        finally { window.clearTimeout(timer); }
+      }
       setMessage('Theatre Mode is unavailable for this stream. Original audio is unchanged.'); return;
     }
     if (graph.current) { setMessage('Select Original before changing Theatre modes.'); return; }
@@ -63,6 +81,6 @@ export function useTheatreSound(element, restoreNative) {
       try { context?.close(); } catch {}
       setMode('original'); setMessage(error.message || 'Theatre Mode unavailable; original audio restored.');
     }
-  }, [element, original, cleanup, restoreNative]);
+  }, [element, original, cleanup, restoreNative, prepareSource]);
   return { mode, message, activate };
 }

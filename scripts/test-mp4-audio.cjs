@@ -20,6 +20,20 @@ const sound = (entry) => box('moov', box('trak', box('mdia', box('hdlr', Buffer.
   try {
     global.fetch = async () => new Response('ignored range', { status: 200 });
     assert.deepEqual(await probeMp4Audio('https://example.test/ignored.mp4'), []);
+    const bigMoov = box('moov', box('free', Buffer.alloc(600 * 1024)), ac3.subarray(8));
+    const largeFile = Buffer.concat([box('ftyp', Buffer.from('isom0000')), bigMoov]);
+    const ranges = [];
+    global.fetch = async (_url, init) => {
+      const wanted = String(init.headers.Range); ranges.push(wanted);
+      const m = /^bytes=(\d*)-(\d+)$/.exec(wanted);
+      const start = m[1] ? Number(m[1]) : Math.max(0, largeFile.length - Number(m[2]));
+      const end = m[1] ? Math.min(largeFile.length - 1, Number(m[2])) : largeFile.length - 1;
+      return new Response(largeFile.subarray(start, end + 1), { status: 206, headers: {'content-range': `bytes ${start}-${end}/${largeFile.length}`} });
+    };
+    assert.deepEqual(await probeMp4Audio('https://example.test/large-moov.mp4'), ['DD 5.1']);
+    assert.equal(ranges.length, 2, 'large fast-start moov gets a bounded second range');
+    global.fetch = async () => new Response(ac3, {status: 206,headers:{'content-range':`bytes 10-${ac3.length+9}/${ac3.length+10}`}});
+    assert.deepEqual(await probeMp4Audio('https://example.test/wrong-range.mp4'), [], 'host must return the range requested');
   } finally { global.fetch = original; }
   console.log('PASS MP4 audio metadata: AC-3, E-AC-3, AAC, malformed files and hosts ignoring range');
 })().catch(e => { console.error(e); process.exitCode = 1; });
