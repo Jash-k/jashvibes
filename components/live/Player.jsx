@@ -20,14 +20,14 @@ import { readJson } from '@/lib/apiRead';
  *   streams        the channel's streams, shown in the player's settings panel.
  */
 
-function Frame({ fill, children }) {
+function Frame({ fill, children, frameRef }) {
   const inner = `jlv-frame group/player relative overflow-hidden bg-black ${fill ? 'jvp-live-box' : 'aspect-video w-full jvp-live-frame'}`;
   // Desktop: the page hands the player its whole column and the box is the
   // largest 16:9 rectangle that fits it (see .jvp-live-fill in globals.css).
   // A bare `flex-1` there would collapse to nothing, since the parent is not a
   // flex container.
-  if (fill) return <div className="jvp-live-fill h-full min-h-0 w-full"><div className={inner}>{children}</div></div>;
-  return <div className={inner}>{children}</div>;
+  if (fill) return <div className="jvp-live-fill h-full min-h-0 w-full"><div ref={frameRef} className={inner}>{children}</div></div>;
+  return <div ref={frameRef} className={inner}>{children}</div>;
 }
 
 export default function LivePlayer({
@@ -50,6 +50,7 @@ export default function LivePlayer({
   const [err, setErr] = useState(null);
   // null = still looking, [] = no other source has this channel.
   const [alternatives, setAlternatives] = useState(null);
+  const frameRef = useRef(null);
   const gen = useRef(0);
   const fatalHandled = useRef(false);
 
@@ -125,7 +126,7 @@ export default function LivePlayer({
   if (err) {
     const hasNext = variantIdx + 1 < variantCount;
     return (
-      <Frame fill={fill}>
+      <Frame fill={fill} frameRef={frameRef}>
         <div className="jlv-error-scroll">
           <div className="jlv-error-card w-full max-w-md text-center">
             <p className="text-2xl" aria-hidden="true">📡</p>
@@ -182,15 +183,16 @@ export default function LivePlayer({
   // poster (the channel's logo) is the only thing in it until the first frame or an
   // error: the card this used to be — logo, name, spinner, a "Starting…" note — read
   // as a second loading screen for something the viewer just asked to watch.
-  if (!resolved) return <Frame fill={fill}>{null}</Frame>;
+  if (!resolved) return <Frame fill={fill} frameRef={frameRef}>{null}</Frame>;
 
   // `source.url` identifies the stream (source key, chrome, stats); the policy
   // resolves the actual playback URL. A per-channel key remounts the engine
   // cleanly on every zap / variant switch.
   return (
-    <Frame fill={fill}>
+    <Frame fill={fill} frameRef={frameRef}>
       <JashPlayer
         key={`${resolved.channel.channelId}:${variantIdx}`}
+        fullscreenTargetRef={frameRef}
         source={{ url: resolved.originUrl, kind: 'auto', label: resolved.channel.name }}
         playbackPolicy={resolved.policy}
         live

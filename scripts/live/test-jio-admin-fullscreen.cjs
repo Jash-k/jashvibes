@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const read = (path) => fs.readFileSync(path, 'utf8');
+const player = read('components/live/Player.jsx');
+const route = read('app/api/live/admin/jio-credentials/route.js');
+const ui = read('components/admin/LiveSourceManager.js');
+assert.match(player, /const frameRef = useRef\(null\)/);
+assert.match(player, /fullscreenTargetRef=\{frameRef\}/);
+assert.match(player, /if \(!resolved\) return <Frame fill=\{fill\} frameRef=\{frameRef\}>/);
+assert.match(route, /await requireServiceAuth\(request\)/);
+assert.match(route, /jioRenditionKey\(channel\.url\)/);
+assert.match(route, /isJioCdnUrl\(row\.url\)/);
+assert.match(route, /Existing credentials were kept/);
+assert.match(route, /filter: \{ sourceId, channelId: channel\.channelId \}/);
+assert.match(ui, /Refresh from source/);
+assert.match(ui, /Apply to selected channel/);
+console.log('PASS Jio credential admin and stable fullscreen frame wiring (static checks only)');

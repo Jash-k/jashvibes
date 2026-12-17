@@ -3887,3 +3887,7 @@ a.is-pending { opacity:0.62; }
 
 /* The fullscreen target may be an outer watch shell with its own descendants. */
 .jv-fullscreen-idle-cursor, .jv-fullscreen-idle-cursor * { cursor: none !important; }
+
+/* Keep the persistent Live TV frame, rather than the replaceable player, fullscreen across channel changes. */
+.jlv-frame:fullscreen, .jlv-frame:-webkit-full-screen { width: 100vw !important; height: 100vh !important; max-width: none !important; aspect-ratio: auto; background: #000; }
+.jlv-frame:fullscreen > [data-dvp="root"], .jlv-frame:-webkit-full-screen > [data-dvp="root"] { width: 100%; height: 100%; }

@@ -27,6 +27,13 @@ export default function LiveSourceManager() {
   const [results, setResults] = useState([]);
   const [editing, setEditing] = useState(null); // null | 'new' | source
   const [form, setForm] = useState(EMPTY_FORM);
+  const [jioSource, setJioSource] = useState('');
+  const [jioChannels, setJioChannels] = useState([]);
+  const [jioChannel, setJioChannel] = useState('');
+  const [jioCookie, setJioCookie] = useState('');
+  const [jioKeys, setJioKeys] = useState('');
+  const [jioMessage, setJioMessage] = useState('');
+
 
   const api = useCallback(async (path, options = {}) => {
     const res = await fetch(path, {
@@ -129,6 +136,27 @@ export default function LiveSourceManager() {
     await load();
   });
 
+  useEffect(() => {
+    if (!jioSource) { setJioChannels([]); setJioChannel(''); return undefined; }
+    let active = true;
+    setJioChannel(''); setJioChannels([]); setJioCookie(''); setJioKeys(''); setJioMessage('');
+    api(`/api/live/admin/jio-credentials?sourceId=${encodeURIComponent(jioSource)}`)
+      .then((data) => { if (active) setJioChannels(data.channels || []); })
+      .catch(() => { if (active) setJioMessage('Could not load the source channels.'); });
+    return () => { active = false; };
+  }, [api, jioSource]);
+
+  const updateJio = (action) => run('jio', async () => {
+    setJioMessage('');
+    try {
+      const data = await api('/api/live/admin/jio-credentials', {
+        method: 'POST', body: JSON.stringify({ action, sourceId: jioSource, channelId: jioChannel, cookie: jioCookie, keys: jioKeys }),
+      });
+      setJioCookie(''); setJioKeys('');
+      setJioMessage(`Updated ${data.updated} channel${data.updated === 1 ? '' : 's'}. ${data.expiresAt ? `Earliest known expiry: ${when(data.expiresAt)}.` : 'Expiry unknown.'} Playback has not been verified.`);
+    } catch (error) { setJioMessage(error.message); }
+  });
+
   const anyOn = sources.some((source) => source.enabled);
 
   return (
@@ -141,6 +169,32 @@ export default function LiveSourceManager() {
         <button type="button" onClick={seed} disabled={Boolean(busy)} className="rounded-full border border-white/10 px-4 py-1.5 text-xs font-bold">Restore defaults</button>
         <span className="ml-auto text-[11px] text-zinc-500">Every source that is on is kept in sync. /live opens with the default; viewers switch source by hand. Nothing falls back automatically.</span>
       </div>
+
+      <section className="space-y-3 rounded-2xl border border-white/10 bg-zinc-950 p-4" aria-label="Jio credentials">
+        <h3 className="text-sm font-black">Jio tokens, cookies and keys</h3>
+        <p className="text-xs text-zinc-400">Refresh from an enabled Jio feed, or update one channel using credentials you are authorized to use. This does not generate credentials or verify playback. Refresh only changes matching renditions.</p>
+        <label className="block text-xs text-zinc-300">Jio source
+          <select value={jioSource} onChange={(event) => setJioSource(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2">
+            <option value="">Select source</option>
+            {sources.filter((source) => source.jio).map((source) => <option key={source.sourceId} value={source.sourceId}>{source.label}{source.enabled ? '' : ' (off)'}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={!jioSource || Boolean(busy)} onClick={() => updateJio('refresh')} className="rounded-full bg-white px-3 py-2 text-xs font-bold text-black disabled:opacity-40">{busy === 'jio' ? 'Updating…' : 'Refresh from source'}</button>
+        <div className="grid gap-2 md:grid-cols-2">
+          <label className="text-xs text-zinc-300 md:col-span-2">Channel for manual update
+            <select value={jioChannel} onChange={(event) => setJioChannel(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2"><option value="">Select channel</option>{jioChannels.map((channel) => <option key={channel.channelId} value={channel.channelId}>{channel.name} ({channel.channelId})</option>)}</select>
+          </label>
+          <label className="text-xs text-zinc-300">Jio token / cookie (optional)
+            <input type="password" autoComplete="off" value={jioCookie} onChange={(event) => setJioCookie(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2" />
+          </label>
+          <label className="text-xs text-zinc-300">ClearKey pairs (optional; KID:KEY)
+            <input type="password" autoComplete="off" value={jioKeys} onChange={(event) => setJioKeys(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2" />
+          </label>
+        </div>
+        <p className="text-xs text-amber-200">Only enter credentials for the selected rendition. A later source sync can replace manual values.</p>
+        <button type="button" disabled={!jioChannel || (!jioCookie && !jioKeys) || Boolean(busy)} onClick={() => updateJio('manual')} className="rounded-full bg-red-600 px-3 py-2 text-xs font-bold disabled:opacity-40">Apply to selected channel</button>
+        {jioMessage ? <p role="status" className="text-xs text-zinc-200">{jioMessage}</p> : null}
+      </section>
 
       {message ? (
         <p className={`rounded-xl border px-3 py-2 text-xs font-bold ${tone === 'ok' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>{message}</p>
