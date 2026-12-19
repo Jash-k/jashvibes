@@ -112,6 +112,14 @@ https://example.test/sun.m3u8
   assert.equal(rows[0].name, 'Sun TV');
 });
 
+await check('JSON: mpd_url and nested cookie source shape', () => {
+  const rows = parseFeed(JSON.stringify([{ name: 'Test channel', mpd_url: 'https://jiotvpllive.cdn.jio.com/bpk-tv/A/WDVLive/index.mpd', headers: { cookie: freshToken() }, clearkey: `${KID}:${KEY}` }]));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].format, 'dash');
+  assert.equal(rows[0].cookie, freshToken());
+  assert.deepEqual(rows[0].keys, [`${KID}:${KEY}`]);
+});
+
 await check('JSON: sportlink / jiostb shape', () => {
   const rows = parseFeed(JSON.stringify({
     channels: [{

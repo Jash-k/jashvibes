@@ -171,15 +171,17 @@ export default function LiveSourceManager() {
       </div>
 
       <section className="space-y-3 rounded-2xl border border-white/10 bg-zinc-950 p-4" aria-label="Jio credentials">
-        <h3 className="text-sm font-black">Jio tokens, cookies and keys</h3>
-        <p className="text-xs text-zinc-400">Refresh from an enabled Jio feed, or update one channel using credentials you are authorized to use. This does not generate credentials or verify playback. Refresh only changes matching renditions.</p>
+        <h3 className="text-sm font-black">Jio source</h3>
+        <p className="text-xs text-zinc-400">Enabled feeds sync automatically while the app is in use. Use Sync now to update the channel list and its credentials. This depends on the feed and does not guarantee playback.</p>
         <label className="block text-xs text-zinc-300">Jio source
           <select value={jioSource} onChange={(event) => setJioSource(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2">
             <option value="">Select source</option>
             {sources.filter((source) => source.jio).map((source) => <option key={source.sourceId} value={source.sourceId}>{source.label}{source.enabled ? '' : ' (off)'}</option>)}
           </select>
         </label>
-        <button type="button" disabled={!jioSource || Boolean(busy)} onClick={() => updateJio('refresh')} className="rounded-full bg-white px-3 py-2 text-xs font-bold text-black disabled:opacity-40">{busy === 'jio' ? 'Updating…' : 'Refresh from source'}</button>
+        <button type="button" disabled={!jioSource || Boolean(busy)} onClick={() => sync(jioSource)} className="rounded-full bg-white px-3 py-2 text-xs font-bold text-black disabled:opacity-40">{busy === jioSource ? 'Syncing…' : 'Sync now'}</button>
+        <details><summary className="cursor-pointer text-xs text-zinc-400">Advanced: refresh matching credentials or enter them manually</summary>
+        <button type="button" disabled={!jioSource || Boolean(busy)} onClick={() => updateJio('refresh')} className="rounded-full border border-white/10 px-3 py-2 text-xs font-bold disabled:opacity-40">{busy === 'jio' ? 'Updating…' : 'Refresh from source'}</button>
         <div className="grid gap-2 md:grid-cols-2">
           <label className="text-xs text-zinc-300 md:col-span-2">Channel for manual update
             <select value={jioChannel} onChange={(event) => setJioChannel(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black px-3 py-2"><option value="">Select channel</option>{jioChannels.map((channel) => <option key={channel.channelId} value={channel.channelId}>{channel.name} ({channel.channelId})</option>)}</select>
@@ -193,7 +195,7 @@ export default function LiveSourceManager() {
         </div>
         <p className="text-xs text-amber-200">Only enter credentials for the selected rendition. A later source sync can replace manual values.</p>
         <button type="button" disabled={!jioChannel || (!jioCookie && !jioKeys) || Boolean(busy)} onClick={() => updateJio('manual')} className="rounded-full bg-red-600 px-3 py-2 text-xs font-bold disabled:opacity-40">Apply to selected channel</button>
-        {jioMessage ? <p role="status" className="text-xs text-zinc-200">{jioMessage}</p> : null}
+        {jioMessage ? <p role="status" className="text-xs text-zinc-200">{jioMessage}</p> : null}</details>
       </section>
 
       {message ? (
