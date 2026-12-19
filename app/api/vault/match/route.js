@@ -56,9 +56,12 @@ export async function GET(request) {
           matchedBy: hit.matchedBy || 'unknown',
         },
         playHref: vaultPlayHref(hit),
+        // The watch page needs the matched record for playback; returning it here
+        // avoids loading and normalizing the entire Vault a second time.
+        ...(searchParams.get('include') === 'movie' ? { movie: hit } : {}),
       },
       {
-        headers: { 'Cache-Control': 'private, max-age=60, stale-while-revalidate=300' },
+        headers: { 'Cache-Control': searchParams.get('include') === 'movie' ? 'private, no-store' : 'private, max-age=60, stale-while-revalidate=300' },
       },
     );
   } catch (error) {

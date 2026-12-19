@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { groupEpisodes } from '@/lib/vaultEpisodes';
+import { loadWatchContext } from '@/lib/watch/contextLoader';
 import { providerOrder, normalizeCandidates, chooseCandidate, MAX_PROVIDER_ALTERNATIVES } from '@/lib/watch/policy';
 import { readApi } from '@/lib/apiRead';
 
@@ -35,49 +35,16 @@ export function useWatchContext(routeType, routeId, queryString) {
   const [state, setState] = useState({ status: 'loading', context: null, error: '' });
   useEffect(() => {
     const controller = new AbortController();
-    const p = new URLSearchParams(queryString);
-    const origin = p.get('origin') || (routeType === 'retro' ? 'retro' : routeType === 'vault' ? 'vault' : routeType.startsWith('stremio') ? 'stremio' : 'home');
-    const series = routeType.includes('series') || routeType === 'tv' || p.get('mediaType') === 'series';
-    const knownId = /^(movie|series|tv)$/.test(routeType) && /^\d+$/.test(routeId) ? Number(routeId) : 0;
-    const context = { origin, entryId: routeId, type: series ? 'series' : 'movie', title: p.get('title') || 'Selected title', year: p.get('year') || '', posterUrl: p.get('poster') || '', tmdbId: Number(p.get('tmdbId')) || knownId || null, imdbId: p.get('imdbId') || '', reference: origin === 'stremio' ? routeId : '', vault: null, retroStreams: [], episodes: [] };
-    setState({ status: 'loading', context, error: '' });
+    setState({ status: 'loading', context: null, error: '' });
     (async () => {
       try {
-        if (origin === 'vault' || routeType === 'vault') {
-          const data = await requestJson(`/api/vault?id=${encodeURIComponent(routeId)}`, controller.signal);
-          if (!data.movie) throw new Error('Vault title not found.');
-          context.vault = data.movie;
-          Object.assign(context, { title: data.movie.title, year: data.movie.year, posterUrl: data.movie.poster, tmdbId: data.movie.tmdbId || context.tmdbId, imdbId: data.movie.imdbId || context.imdbId, type: data.movie.isSeries ? 'series' : 'movie' });
-        } else if (origin === 'retro') {
-          const data = await requestJson(`/api/vod/${encodeURIComponent(routeId)}`, controller.signal);
-          Object.assign(context, data.item, { origin, entryId: routeId, retroStreams: data.item.streams || [] });
-        } else if (origin === 'stremio') {
-          try {
-            const data = await requestJson(`/api/stremio/meta?type=${context.type}&id=${encodeURIComponent(routeId)}&source=catalog`, controller.signal);
-            const m = data.item || {};
-            Object.assign(context, { title: m.title || m.name || context.title, year: m.year || context.year, posterUrl: m.posterUrl || m.poster || context.posterUrl, synopsis: m.synopsis || '', videos: m.videos || [] });
-            if (/^tt\d+$/i.test(routeId)) context.imdbId = routeId;
-            if (/^tmdb:\d+$/i.test(routeId)) context.tmdbId = Number(routeId.split(':')[1]);
-          } catch (e) { if (controller.signal.aborted) throw e; }
-        }
-        if (context.tmdbId) {
-          try { const meta = await requestJson(`/api/tmdb/meta?type=${context.type}&tmdbId=${context.tmdbId}`, controller.signal, 12000); if (meta.ok) Object.assign(context, meta, { origin, entryId: routeId }); } catch (e) { if (controller.signal.aborted) throw e; }
-        }
-        if (!context.vault) {
-          try {
-            const q = new URLSearchParams({ type: context.type, title: context.title, year: String(context.year || ''), tmdbId: String(context.tmdbId || ''), imdbId: context.imdbId || '', season: p.get('season') || '' });
-            const m = await requestJson(`/api/vault/match?${q}`, controller.signal, 12000);
-            if (m.hit?.id) context.vault = (await requestJson(`/api/vault?id=${encodeURIComponent(m.hit.id)}`, controller.signal)).movie;
-          } catch (e) { if (controller.signal.aborted) throw e; }
-        }
-        const eps = groupEpisodes(context.vault?.embeds || []).map((e) => ({ season: e.season || 1, episode: e.episode, name: '' }));
-        (context.videos || []).forEach((e) => eps.push({ season: Number(e.season) || 1, episode: Number(e.episode) || 1, name: e.title || '' }));
-        if (context.type === 'series' && context.tmdbId) {
-          try { const seriesMeta = await requestJson(`/api/tmdb/series/${context.tmdbId}`, controller.signal, 20000); (seriesMeta.seasons || []).forEach((s) => (s.episodes || []).forEach((e) => eps.push({ season: s.seasonNumber, episode: e.episodeNumber, name: e.name || '' }))); } catch (e) { if (controller.signal.aborted) throw e; }
-        }
-        context.episodes = [...new Map(eps.map((e) => [`${e.season}:${e.episode}`, e])).values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
-        if (!controller.signal.aborted) setState({ status: 'ready', context: { ...context }, error: '' });
-      } catch (e) { if (!controller.signal.aborted) setState({ status: 'error', context, error: e.message }); }
+        const { context, seriesEpisodes } = await loadWatchContext(routeType, routeId, queryString, requestJson, controller.signal);
+        if (controller.signal.aborted) return;
+        setState({ status: 'ready', context, error: '' });
+        // Episode enrichment updates only the picker, never restarts source discovery.
+        const episodes = await seriesEpisodes;
+        if (episodes && !controller.signal.aborted) setState((current) => current.status === 'ready' ? { ...current, context: { ...current.context, episodes } } : current);
+      } catch (e) { if (!controller.signal.aborted) setState({ status: 'error', context: null, error: e.message }); }
     })();
     return () => controller.abort();
   }, [routeId, routeType, queryString]);
@@ -174,7 +141,9 @@ export function useWatchSources(context, season, episode) {
     return () => { controller.abort(); ++generation.current; };
     // entry order is deterministic; quality selection must not restart discovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [context, season, episode, selection, retry, stremioEnabled]);
+  }, [context?.origin, context?.entryId, context?.type, context?.tmdbId, context?.imdbId,
+    context?.title, context?.year, context?.reference, context?.vault, context?.retroStreams,
+    season, episode, selection, retry, stremioEnabled]);
   const chooseProvider = useCallback((value) => { startAt.current = 0; setSelection(value); setRetry((v) => v + 1); }, []);
   const next = () => {
     const nextIndex = order.indexOf(state.provider) + 1;
