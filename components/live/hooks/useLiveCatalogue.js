@@ -64,6 +64,7 @@ function restore(source, preferred) {
     sourceLabel: String(cached.sourceLabel || ''),
     defaultSource: String(cached.defaultSource || ''),
     active: nextActive(null, cached.channels, false, preferred),
+    etag: String(cached.etag || ''),
   };
 }
 
@@ -107,13 +108,16 @@ export default function useLiveCatalogue(preferredChannelId = '') {
   sourceRequestRef.current = sourceRequest;
   // Whether the list on screen came from the cache: then the fetch that follows is a refresh.
   const restoredRef = useRef(false);
+  const etagsRef = useRef(new Map());
 
   const load = useCallback(async ({ refresh = false } = {}) => {
     if (!refresh) setStatus('loading');
     const requested = sourceRequestRef.current;
     try {
       const url = catalogueUrl(requested);
-      const res = await (takeWarm(url) || fetch(url, { cache: 'no-store', background: refresh }));
+      const etag = refresh && channelsRef.current.length ? etagsRef.current.get(requested) : '';
+      const res = await ((!etag && takeWarm(url)) || fetch(url, { cache: 'no-store', background: refresh, headers: etag ? { 'If-None-Match': etag } : {} }));
+      if (res.status === 304 && etag) { setError(''); setStatus('ready'); return; }
       /* A catalogue fetch that lands on a gateway page is HTML, and `res.json()` on it
        * threw `Unexpected token '<'` into this hook's error state — the Live page showed
        * a parser complaint as its status. `readApi` says what actually happened. */
@@ -129,7 +133,9 @@ export default function useLiveCatalogue(preferredChannelId = '') {
         source: String(data.source || ''),
         sourceLabel: String(data.sourceLabel || ''),
         defaultSource: String(data.defaultSource || ''),
+        etag: res.headers.get('etag') || '',
       };
+      etagsRef.current.set(requested, next.etag);
       channelsRef.current = list;
       setCategories(next.categories);
       setSources(next.sources);
@@ -156,6 +162,7 @@ export default function useLiveCatalogue(preferredChannelId = '') {
     const cached = restore(sourceRequestRef.current, preferredRef.current);
     restoredRef.current = Boolean(cached);
     if (!cached) return;
+    etagsRef.current.set(sourceRequestRef.current, cached.etag);
     channelsRef.current = cached.channels;
     setCategories(cached.categories);
     setSources(cached.sources);

@@ -141,8 +141,8 @@ export default function LivePage() {
   // A different view (scope / category / search) starts at the top of its list.
   useEffect(() => {
     setVisibleCount(GRID_PAGE);
-    listRef.current?.scrollTo?.({ top: 0 });
-  }, [scope, category, query]);
+    listRef.current?.scrollTo?.({ top: 0, left: 0 });
+  }, [scope, category, query, source]);
 
   const shown = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
@@ -153,10 +153,10 @@ export default function LivePage() {
       if (entries.some((entry) => entry.isIntersecting)) {
         setVisibleCount((count) => Math.min(filtered.length, count + GRID_PAGE));
       }
-    }, { root: listRef.current, rootMargin: '600px 0px' });
+    }, { root: listRef.current, rootMargin: '600px 600px' });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [shown.length, filtered.length]);
+  }, [shown.length, filtered.length, isDesktop]);
 
   // Homepage live-hero deep link (/live?channel=<channelId>): once the
   // catalogue has loaded, tune the card that owns that stream. A pin on a
@@ -417,7 +417,7 @@ export default function LivePage() {
             <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="jlv-pill ml-auto">↻ Refresh</button>
           </div>
 
-          <div ref={listRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5 [scrollbar-width:thin] lg:p-3">
+          <div ref={listRef} className="jlv-list-scroll min-h-0 min-w-0 flex-1 p-2.5 [scrollbar-width:thin] lg:p-3">
             {status === 'ready' && !query.trim() && category === 'all' && channels.length ? <>
               {favs.length ? <section className="jlv-featured" aria-label="Favourite channels"><h4>Your favourites</h4><div className="jlv-featured-row">{channels.filter(group => favSet.has(group.id)).slice(0, 6).map(group => <button type="button" key={group.id} onClick={() => pick(group)} aria-pressed={active?.id === group.id}>{group.logo ? <img src={group.logo} alt="" loading="lazy" /> : <span aria-hidden="true">📺</span>}<strong>{group.name}</strong><small>{programmeFor(group)?.title || 'Programme information unavailable'}</small></button>)}</div></section> : null}
             </> : null}
@@ -433,13 +433,13 @@ export default function LivePage() {
               <EmptyState title={channels.length ? 'No channels match this view' : 'No channels available'} message={channels.length ? 'Try another search or filter.' : 'This source has no channels yet.'} action={channels.length ? { label: 'Show all channels', onClick: resetFilters } : isAdmin ? { label: 'Open Admin TV', href: '/admin?tab=tv' } : { label: 'Refresh', onClick: () => load() }} />
             ) : null}
             {status === 'ready' && filtered.length ? (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="jlv-channel-list">
                 {shown.map((group) => (
                   <ChannelCard key={group.id} group={group} active={active?.id === group.id} onPick={pick} />
                 ))}
+                {shown.length < filtered.length ? <div ref={sentinelRef} className="jlv-list-sentinel" aria-hidden="true" /> : null}
               </div>
             ) : null}
-            {shown.length < filtered.length ? <div ref={sentinelRef} className="h-8" aria-hidden="true" /> : null}
           </div>
         </aside>
       </div>

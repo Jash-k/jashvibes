@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import dbConnect from '@/lib/db';
 import LiveChannel from '@/models/LiveChannel';
 import LiveSource from '@/models/LiveSource';
@@ -133,7 +134,12 @@ export async function GET(request) {
      * as "Couldn't load live channels". The comment that used to sit here claimed dynamic
      * route responses are not compressed by the server; the measured wire said otherwise.
      * Compression is the server's job, and it does it. */
-    return new NextResponse(body, { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Vary: 'Accept-Encoding' } });
+    // generatedAt changes when the server cache is rebuilt, even if the catalogue did not.
+    const stableBody = body.replace(/,\"generatedAt\":\"[^\"]*\"}$/, '}');
+    const etag = `W/"${createHash('sha1').update(stableBody).digest('hex').slice(0, 20)}"`;
+    const headers = { 'Cache-Control': 'private, no-store', ETag: etag, Vary: 'Accept-Encoding' };
+    if (request.headers.get('if-none-match') === etag) return new NextResponse(null, { status: 304, headers });
+    return new NextResponse(body, { status: 200, headers: { ...headers, 'Content-Type': 'application/json' } });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }

@@ -35,16 +35,16 @@ export const dynamic = 'force-dynamic';
  * API on the screen queued behind it — measured as a 513-byte `/api/providers` taking
  * 531 ms. Caching the finished string makes a repeat request a byte comparison.
  *
- * Keyed on `fetchedAt`, which `loadVault` sets from the upstream read time and which the
+ * Keyed on the upstream `fetchedAt` and override fingerprint, so edits and hides invalidate it.
+ * `fetchedAt` is set by `loadVault` from the upstream read time and is what the
  * page already treats as the catalogue's identity: a new scrape moves it, a new scrape
  * rebuilds this. `force` deliberately bypasses the cache, because that is what the Vault's
  * "Sync now" means.
  */
 let summaryCache = null; // { key, body, etag }
 
-async function buildSummary(force) {
-  const payload = await loadVault({ force });
-  const key = `${payload.fetchedAt}|${payload.count}`;
+async function buildSummary(payload, force) {
+  const key = `${payload.fetchedAt}|${payload.count}|${payload.overrideVersion}`;
   if (!force && summaryCache?.key === key) return summaryCache;
   const body = Buffer.from(JSON.stringify(summarizeVault(payload)));
   const etag = `W/"${createHash('sha1').update(body).digest('hex').slice(0, 20)}"`;
@@ -66,7 +66,7 @@ export async function GET(request) {
     if (new URL(request.url).searchParams.get('view') !== 'summary') {
       return NextResponse.json(payload, { headers: { 'Cache-Control': 'private, no-store' } });
     }
-    const { body, etag } = await buildSummary(force);
+    const { body, etag } = await buildSummary(payload, force);
     const headers = { 'Cache-Control': 'private, no-store', ETag: etag, Vary: 'Accept-Encoding' };
     if (request.headers.get('if-none-match') === etag) {
       return new NextResponse(null, { status: 304, headers });
