@@ -32,6 +32,7 @@ const LiveChannelSchema = new mongoose.Schema({
   cookie: { type: String, default: '' },
   keys: { type: [String], default: [] },
   licenseUrl: { type: String, default: '' },
+  licenseType: { type: String, default: '' },
   userAgent: { type: String, default: '' },
   referer: { type: String, default: '' },
   headers: { type: Object, default: {} },
