@@ -2,7 +2,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const moduleURL=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 (async()=>{
  const episodesURL=moduleURL(fs.readFileSync('lib/vaultEpisodes.js','utf8'));
- const vault=await import(moduleURL(fs.readFileSync('lib/vault.js','utf8').replace("'./vaultEpisodes.js'",JSON.stringify(episodesURL))));
+ const cacheURL=moduleURL(fs.readFileSync('lib/vaultPayloadCache.js','utf8'));
+ const adminURL=moduleURL(fs.readFileSync('lib/vaultAdminCore.js','utf8'));
+ const vault=await import(moduleURL(fs.readFileSync('lib/vault.js','utf8').replace("'./vaultEpisodes.js'",JSON.stringify(episodesURL)).replace("'./vaultPayloadCache.js'",JSON.stringify(cacheURL)).replace("'./vaultAdminCore.js'",JSON.stringify(adminURL))));
  const {summarizeVault,hasVaultQuality}=await import(moduleURL(fs.readFileSync('lib/vaultSummary.js','utf8')));
  const raw=process.env.VAULT_DATA_PATH
    ? JSON.parse(fs.readFileSync(process.env.VAULT_DATA_PATH,'utf8'))

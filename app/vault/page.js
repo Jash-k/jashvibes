@@ -11,7 +11,8 @@ import { takeWarm } from '@/lib/sectionWarm';
 import { readApi, isAbort } from '@/lib/apiRead';
 import { watchHref } from '@/lib/watch/policy';
 import { navigateWithPoster } from '@/lib/posterTransition';
-import { VAULT_TABS, vaultCategory, sourceOrderFirst, latestVaultFirst, vaultSearchMatch } from '@/lib/vaultBrowse';
+import { VAULT_TABS, vaultCategory, vaultSearchMatch } from '@/lib/vaultBrowse';
+import { sortVaultResults } from '@/lib/vaultSort';
 import { hasVaultQuality } from '@/lib/vaultSummary';
 import { countVaultFacetValues, eraOf, sourceBucket } from '@/lib/vaultFacets';
 import { useReveal } from '@/lib/useReveal';
@@ -130,17 +131,7 @@ export default function VaultPage() {
    * no longer two separate passes over the same thousands of rows.
    */
   const results = useMemo(() => collection.filter((movie) => matches(movie, filters, needle)), [collection, filters, needle]);
-  const sorted = useMemo(() => {
-    const list = results.slice();
-    if (sort === 'source') list.sort(sourceOrderFirst);
-    else if (sort === 'latest') list.sort(latestVaultFirst);
-    else if (sort === 'added') list.sort((a, b) => (Date.parse(b.addedAt) || 0) - (Date.parse(a.addedAt) || 0));
-    else if (sort === 'year') list.sort((a, b) => b.year - a.year);
-    else if (sort === 'rating') list.sort((a, b) => b.rating - a.rating);
-    else if (sort === 'sources') list.sort((a, b) => b.embedCount - a.embedCount);
-    else list.sort((a, b) => a.title.localeCompare(b.title));
-    return list;
-  }, [results, sort]);
+  const sorted = useMemo(() => sortVaultResults(results, sort), [results, sort]);
   useEffect(() => {
     if (!restored) return;
     if (firstReset.current) { firstReset.current = false; return; }

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { annotateMp4AudioFast } from '../lib/moviesda/audioMetadata.js';
+let release; const wait = new Promise(resolve => { release = resolve; });
+let started = false;
+const source = [{ url: 'https://example.test/one.mp4', health: 'ok' }];
+const result = annotateMp4AudioFast(source, async (items) => { started = true; await wait; items[0].audio = ['AAC']; });
+assert.equal(result.length, 1); assert.notEqual(result[0], source[0]);
+await Promise.resolve(); assert.equal(started, true);
+assert.equal(result[0].audio, undefined, 'the response is available before a slow probe');
+release(); await wait; await Promise.resolve();
+assert.equal(result[0].audio, undefined, 'late probes do not change the returned response');
+console.log('Watch audio enrichment: playback response never waits for optional probes.');
