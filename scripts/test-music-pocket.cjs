@@ -239,10 +239,10 @@ function fakeWakeLockEnv({ supported = true, failWith = null } = {}) {
   assert(/onClick=\{enterPocket\}/.test(shell), 'the lock button is the way in');
   assert(shell.includes('Focus: blur everything but the lyrics or sleeve'), 'the button must say what it now does');
   assert(shell.includes('is-pocket'), 'the app must carry the locked state for the CSS');
-  assert(/const awake = useWakeLock\(pocketLocked && keepPocketAwake\)/.test(shell), 'wake lock follows focus and the setting');
-  assert(shell.includes('Keep screen awake in Pocket Mode') && shell.includes('jash_music_pocket_awake'), 'the user can control and persist the option');
+  assert(/const awake = useWakeLock\(pocketLocked\)/.test(shell), 'wake lock automatically follows pocket mode');
+  assert(!shell.includes('jash_music_pocket_awake'), 'no setting is required to keep the screen awake');
   assert(shell.includes('<PocketLock onUnlock={() => exitPocket()}/>'), 'the silent guard is mounted with just its exit');
-  assert(/if \(!pocketLocked \|\| !keepPocketAwake\) return;/.test(shell), 'the wake-lock notice is tied to focus and the setting');
+  assert(/if \(!pocketLocked\) return;/.test(shell), 'the wake-lock notice is tied to focus');
   // With the caption gone, the announcement is the only honest report of a browser that cannot hold
   // the screen awake (iOS < 16.4, in-app browsers) or a refusal.
   assert(shell.includes("awake === 'unsupported'") && shell.includes("awake === 'denied'"),

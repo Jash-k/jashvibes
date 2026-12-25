@@ -28,8 +28,6 @@ export default function MusicShell() {
   const [mobile, setMobile] = useState(false);
   const [overlay, setOverlay] = useState('');
   const [pocketLocked, setPocketLocked] = useState(false);
-  // Existing focus behaviour intends the screen to stay on; let the user opt out.
-  const [keepPocketAwake, setKeepPocketAwake] = useState(true);
   const [mode, setMode] = useState('lyrics');
   const [full, setFull] = useState(true);
   const [look, setLook] = useState(DEFAULT_LOOK);
@@ -73,7 +71,6 @@ export default function MusicShell() {
     media.current.addEventListener('change', resize);
     window.addEventListener('popstate', applyLocation);
     try {
-      setKeepPocketAwake(localStorage.getItem('jash_music_pocket_awake') !== 'off');
       const saved = JSON.parse(localStorage.getItem('jash_music_canvas') || '{}');
       const migrated = localStorage.getItem('jash_music_cinema_default_v1') === '1';
       const canvas = migrated && ['bloom', 'cinema', 'noir'].includes(saved.canvas) ? saved.canvas : 'cinema';
@@ -84,10 +81,6 @@ export default function MusicShell() {
     return () => { document.documentElement.classList.remove('music-canvas-open'); media.current.removeEventListener('change', resize); window.removeEventListener('popstate', applyLocation); };
   }, []);
   useEffect(() => { if (restored) writeSessionCache('jash:music:screen:v1', { tab, query }); }, [tab, query, restored]);
-  const changePocketAwake = (enabled) => {
-    setKeepPocketAwake(enabled);
-    try { localStorage.setItem('jash_music_pocket_awake', enabled ? 'on' : 'off'); } catch { /* storage unavailable */ }
-  };
   const update = (patch) => setLook((old) => { const value = { ...old, ...patch }; try { localStorage.setItem('jash_music_canvas', JSON.stringify(value)); } catch { /* storage unavailable */ } return value; });
   const locationState = (nextTab, open, push = true, focus = full, view = mode) => {
     const url = new URL(window.location.href); url.searchParams.set('tab', nextTab);
@@ -130,12 +123,12 @@ export default function MusicShell() {
   // ── focus mode (the lock button) ──────────────────────────────────────────
   /**
    * One button, three effects: blur every layer except the lyrics/sleeve, lock touches, and
-   * optionally ask the browser to keep the screen awake. The pre-focus layout is remembered so unlocking
+   * ask the browser to keep the screen awake. The pre-focus layout is remembered so unlocking
    * puts the screen back exactly as it was.
    */
   const pocketReturn = useRef(null);
   const pocketRef = useRef(false); pocketRef.current = pocketLocked;
-  const awake = useWakeLock(pocketLocked && keepPocketAwake);
+  const awake = useWakeLock(pocketLocked);
 
   /**
    * Focus mode draws no words of its own any more, so this is where the screen-awake result is
@@ -145,11 +138,11 @@ export default function MusicShell() {
    * lie this state must not tell.
    */
   useEffect(() => {
-    if (!pocketLocked || !keepPocketAwake) return;
+    if (!pocketLocked) return;
     if (awake === 'active') setNotice('Screen stays awake while Pocket Mode is open');
     else if (awake === 'unsupported') setNotice('This browser will not hold the screen awake');
     else if (awake === 'denied') setNotice('Screen-awake permission was refused');
-  }, [pocketLocked, keepPocketAwake, awake]);
+  }, [pocketLocked, awake]);
 
   function enterPocket() {
     if (!playing) return;
@@ -233,7 +226,7 @@ export default function MusicShell() {
         <footer className="mc-transport" aria-label="Playback controls">
           {music.playerStatus === 'error' ? <div className="mc-play-error" role="alert"><span>{music.error || 'Playback unavailable'}</span><button type="button" onClick={music.retryTrack}>Retry</button><button type="button" onClick={() => music.playNext()}>Skip</button></div> : null}
           <div className="mc-seek"><span>{formatTime(music.currentTime)}</span><input type="range" aria-label="Playback position" aria-valuetext={`${formatTime(music.currentTime)} of ${formatTime(music.duration)}`} min="0" max={music.duration || 1} step="0.1" value={Math.min(music.currentTime || 0, music.duration || 1)} disabled={!music.duration} onChange={(event) => music.seekTo(Number(event.target.value))}/><span>{formatTime(music.duration)}</span></div>
-          <div className="mc-transport-row"><div className="mc-sound-control"><label htmlFor="music-sound-mode">Sound</label><select id="music-sound-mode" value={music.theatre.mode} onChange={(event) => music.theatre.activate(event.target.value)}><option value="original">Original</option><option value="stereo">Theatre Stereo</option><option value="surround">Theatre 5.1</option></select>{music.theatre.message ? <span role="status">{music.theatre.message}</span> : null}</div><button type="button" className="mc-mini-info" onClick={() => { if (libraryOpen) showLibrary(false); setMode('lyrics'); }} aria-label="Return to player"><Cover item={playing}/><span><strong>{playing?.title || 'Nothing playing'}</strong><small>{playing?.artists || 'Choose a song'}</small></span></button><div className="mc-transport-main"><IconButton icon="shuffle" label="Shuffle" active={music.shuffleEnabled} onClick={() => music.setShuffleEnabled(!music.shuffleEnabled)} disabled={!playing}/><IconButton icon="previous" label="Previous track" onClick={music.playPrevious} disabled={!playing}/><IconButton icon={music.isPlaying ? 'pause' : 'play'} label={music.isPlaying ? 'Pause' : 'Play'} className="mc-primary-play" onClick={music.togglePlay} disabled={!playing}/><IconButton icon="next" label="Next track" onClick={() => music.playNext()} disabled={!playing}/><IconButton icon="repeat" label={`Repeat: ${music.repeatMode}`} active={music.repeatMode !== 'off'} onClick={music.cycleRepeat} disabled={!playing}>{music.repeatMode === 'one' ? <sup>1</sup> : null}</IconButton><IconButton icon="heart" label={favorite ? 'Remove current track from favourites' : 'Save current track'} active={Boolean(favorite)} onClick={() => music.toggleFavorite(playing)} disabled={!playing}/><IconButton icon="lock" label={keepPocketAwake ? 'Focus: blur everything but the lyrics or sleeve, lock touches, keep the screen awake' : 'Focus: blur everything but the lyrics or sleeve, lock touches'} className="mc-pocket-button" onClick={enterPocket} disabled={!playing}/></div><label className="mc-volume"><MusicIcon name="volume"/><span className="sr-only">Volume</span><input type="range" min="0" max="1" step="0.01" value={music.muted ? 0 : music.volume} onChange={(event) => music.changeVolume(Number(event.target.value))}/></label></div>
+          <div className="mc-transport-row"><div className="mc-sound-control"><label htmlFor="music-sound-mode">Sound</label><select id="music-sound-mode" value={music.theatre.mode} onChange={(event) => music.theatre.activate(event.target.value)}><option value="original">Original</option><option value="stereo">Theatre Stereo</option><option value="surround">Theatre 5.1</option></select>{music.theatre.message ? <span role="status">{music.theatre.message}</span> : null}</div><button type="button" className="mc-mini-info" onClick={() => { if (libraryOpen) showLibrary(false); setMode('lyrics'); }} aria-label="Return to player"><Cover item={playing}/><span><strong>{playing?.title || 'Nothing playing'}</strong><small>{playing?.artists || 'Choose a song'}</small></span></button><div className="mc-transport-main"><IconButton icon="shuffle" label="Shuffle" active={music.shuffleEnabled} onClick={() => music.setShuffleEnabled(!music.shuffleEnabled)} disabled={!playing}/><IconButton icon="previous" label="Previous track" onClick={music.playPrevious} disabled={!playing}/><IconButton icon={music.isPlaying ? 'pause' : 'play'} label={music.isPlaying ? 'Pause' : 'Play'} className="mc-primary-play" onClick={music.togglePlay} disabled={!playing}/><IconButton icon="next" label="Next track" onClick={() => music.playNext()} disabled={!playing}/><IconButton icon="repeat" label={`Repeat: ${music.repeatMode}`} active={music.repeatMode !== 'off'} onClick={music.cycleRepeat} disabled={!playing}>{music.repeatMode === 'one' ? <sup>1</sup> : null}</IconButton><IconButton icon="heart" label={favorite ? 'Remove current track from favourites' : 'Save current track'} active={Boolean(favorite)} onClick={() => music.toggleFavorite(playing)} disabled={!playing}/><IconButton icon="lock" label="Focus: blur everything but the lyrics or sleeve, lock touches, keep the screen awake" className="mc-pocket-button" onClick={enterPocket} disabled={!playing}/></div><label className="mc-volume"><MusicIcon name="volume"/><span className="sr-only">Volume</span><input type="range" min="0" max="1" step="0.01" value={music.muted ? 0 : music.volume} onChange={(event) => music.changeVolume(Number(event.target.value))}/></label></div>
           {look.motion ? <div className={`mc-signal ${music.isPlaying ? 'is-playing' : ''}`} aria-hidden="true">{Array.from({ length: 72 }, (_, i) => <i key={i} style={{ '--bar-height': `${10 + ((i * 17) % 31)}px`, '--bar-delay': `${(i % 9) * -0.12}s`, '--bar-color': `hsl(${200 - i * 2.5} 78% 65%)` }}/>)}</div> : null}
         </footer>
 
@@ -246,8 +239,6 @@ export default function MusicShell() {
         <label>Lyrics size <span>{look.size}px</span><input type="range" min="22" max="48" value={look.size} onChange={(event) => update({ size: Number(event.target.value) })}/></label>
         <label>Timing offset (seconds)<input type="number" step="0.25" min="-30" max="30" value={look.offset} onChange={(event) => update({ offset: Math.min(30, Math.max(-30, Number(event.target.value) || 0)) })}/></label>
         <label className="mc-check"><input type="checkbox" checked={look.follow} onChange={(event) => update({ follow: event.target.checked })}/>Follow synced lyrics</label>
-        <label className="mc-check"><input type="checkbox" checked={keepPocketAwake} onChange={(event) => changePocketAwake(event.target.checked)}/>Keep screen awake in Pocket Mode</label>
-        <p>While Pocket Mode is open and this page is visible. Browser or device settings may prevent this.</p>
         <label className="mc-check"><input type="checkbox" checked={look.motion} onChange={(event) => update({ motion: event.target.checked })}/>Decorative spectrum animation</label><p>The spectrum is decorative, not a measured audio analyser. Reduced-motion preferences disable it.</p>
         <button type="button" className="mc-button is-quiet" onClick={() => update(DEFAULT_LOOK)}>Reset appearance</button>
       </div>}
