@@ -27,6 +27,13 @@ global.fetch = async input => {
   const {searchDubbed,resolveDubbed} = await import('../lib/moviesda/dubbed.js');
   const url = await searchDubbed('Harry Potter and the Philosopher\'s Stone',2026,'series');
   assert.equal(url,root+series,'apostrophe variant matches the exact title');
+  assert.equal(await searchDubbed('Harry Potter',2026,'series',{tmdbId:224377,season:1}),root+series,'the verified series uses its season subtitle');
+  assert.equal(await searchDubbed('Harry Potter',2027,'series',{imdbId:'tt13918446',season:1}),root+series,'verified identity still works when the metadata year differs');
+  assert.equal(await searchDubbed('Harry Potter',2026,'series',{season:1}),root+series,'the exact series title and year work if identifiers are missing');
+  assert.equal(await searchDubbed('Harry Potter',2026,'series',{tmdbId:999999,season:1}),null,'a different TMDB identity must not receive the alias');
+  assert.equal(await searchDubbed('Harry Potter',2026,'series',{tmdbId:224377,imdbId:'tt0000001',season:1}),null,'conflicting identifiers must not receive the alias');
+  assert.equal(await searchDubbed('Harry Potter',2026,'series',{tmdbId:224377,season:2}),null,'a season-one alias must not be used for season two');
+  assert.equal(await searchDubbed('Harry Potter',2026,'movie',{tmdbId:224377,season:1}),null,'a movie must not use the series alias');
   const probe = async () => ({ health:'ok', sizeBytes:12345 });
   const r = await resolveDubbed(url,{type:'series',season:1,episode:1,probe});
   assert.deepEqual(r.mp4s.map(x=>x.quality),['1080p','720p']);

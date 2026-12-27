@@ -47,7 +47,7 @@ export async function GET(request) {
       };
       // Search independently of the Vault while the original Moviesda lookup runs.
       // Its result is used only when the preferred Moviesda walk has no usable file.
-      const dubbedMatch = searchDubbed(matchArgs.title, matchArgs.year, type, { fresh: isRetry }).catch(() => null);
+      const dubbedMatch = searchDubbed(matchArgs.title, matchArgs.year, type, { fresh: isRetry, tmdbId, imdbId, season }).catch(() => null);
       let match = null;
       try {
         match = await matchMoviesda(matchArgs);
