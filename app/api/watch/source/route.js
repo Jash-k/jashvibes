@@ -8,6 +8,7 @@ import { matchMoviesda } from '@/lib/moviesdaSource';
 import { resolveMoviesdaMovie, sortByQuality, probeLink } from '@/lib/moviesda/resolve';
 import { annotateMp4AudioFast } from '@/lib/moviesda/audioMetadata';
 import { resolveMoviesdaSeries } from '@/lib/moviesda/series';
+import { searchDubbed, resolveDubbed } from '@/lib/moviesda/dubbed';
 import { resolveEmbedProvider } from '@/lib/providers/embedProviders';
 import { normalizeCandidates } from '@/lib/watch/policy';
 
@@ -44,15 +45,15 @@ export async function GET(request) {
         tmdbId, type, title: p.get('title') || '', year: Number(p.get('year')) || 0,
         allowSearch: true, allowSeries: type === 'series', fresh: isRetry,
       };
+      // Search independently of the Vault while the original Moviesda lookup runs.
+      // Its result is used only when the preferred Moviesda walk has no usable file.
+      const dubbedMatch = searchDubbed(matchArgs.title, matchArgs.year, type, { fresh: isRetry }).catch(() => null);
       let match = null;
       try {
         match = await matchMoviesda(matchArgs);
       } catch (error) {
         if (!error?.unreachable) throw error;
-        return NextResponse.json({
-          provider, candidates: [],
-          note: 'moviesda did not answer just now — the source could not be checked. Press Retry in a moment.',
-        });
+        note = 'moviesda did not answer just now — the source could not be checked. Press Retry in a moment.';
       }
       if (match?.pageUrl && type === 'series') {
         /* Series: only the episode being watched is resolved (a season is hundreds
@@ -93,6 +94,16 @@ export async function GET(request) {
           // UI still lists them (retry can revive a per-request token) but must not
           // present a dead list as a working source.
           note = 'The hosts for this title all refused right now — retry in a moment, or try another source.';
+        }
+      }
+      // Try isaiDub for dubbed movies/series if Moviesda has no usable stream.
+      if (!candidates.some((candidate) => candidate.health !== 'dead' && (type !== 'series' || candidate.exact !== false))) {
+        const dubbedUrl = await dubbedMatch;
+        if (dubbedUrl) {
+          const result = await resolveDubbed(dubbedUrl, { type, season, episode, probe: probeLink });
+          const found = normalizeCandidates(sortByQuality(result.mp4s || []), provider);
+          if (found.some((candidate) => candidate.health !== 'dead')) { candidates = found; note = ''; }
+          else if (!candidates.length) { candidates = found; note = result.reason || note; }
         }
       }
     } else if (provider === 'viduki') {
