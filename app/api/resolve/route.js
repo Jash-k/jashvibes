@@ -212,14 +212,12 @@ export async function GET(request) {
       sourcesToSave = resolved.providers;
     }
 
-    // v10.6.0: does the moviesda scraper data know this title? Index lookup
-    // only (cached raw GitHub files) — playable links are minted fresh when a
-    // tier is actually picked.
+    // Match against Moviesda itself; playable links are minted when requested.
     let moviesdaMatch = null;
     if (hasValidTmdbId || paramTitle) {
       moviesdaMatch = await matchMoviesda({
         tmdbId, title: paramTitle, year: paramYear,
-        // A series is found on the site rather than in the (movies-only) index.
+        // A series uses its own live-search path.
         allowSeries: type === 'series',
       }).catch(() => null);
     }
